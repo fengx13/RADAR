@@ -136,7 +136,7 @@ span.tpb{display:inline-block;border:1px solid var(--line);background:var(--surf
 .mkl{position:absolute;background:var(--o-blue);color:#fff;font-size:13px;font-weight:600;line-height:1.3;padding:4px 8px;border-radius:7px;box-shadow:0 2px 8px rgba(0,0,0,.25);z-index:5}.mkl b{display:inline-block;background:#fff;color:var(--o-blue);border-radius:999px;min-width:18px;text-align:center;margin-right:4px;font-size:12px}
 .twocol{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:start}.twocol.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}@media (max-width:900px){.twocol,.twocol.even{grid-template-columns:minmax(0,1fr)}}
 .cards.two{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0}.card.static{cursor:default;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
-.calcard{margin-top:16px}#app>.panel+.panel{margin-top:16px}
+.calcard{margin-top:16px}h3.rech{margin-top:18px;border-top:1px dashed var(--line);padding-top:10px}details.rec{border:1px dashed var(--line);border-radius:8px;padding:4px 10px;margin:6px 0}details.pn.none summary b{color:var(--muted)}.side{max-height:calc(100vh - 16px);overflow:auto}#app>.panel+.panel{margin-top:16px}
 </style>
 </head><body>
 
@@ -153,7 +153,7 @@ span.tpb{display:inline-block;border:1px solid var(--line);background:var(--surf
 <script>
 /* ===================== Decisions ===================== */
 const WHEN=["now","before ED disposition","not needed","already done"];
-const TESTS=[["cultures","Blood cultures"],["lactate","Lactate"],["cbc","Complete blood count (CBC)"],["bmp","Basic metabolic panel (BMP): sodium, potassium, chloride, bicarbonate, BUN, creatinine, glucose"],["lft","Liver function tests"],["coag","Coagulation: PT/INR, PTT"],["troponin","High-sensitivity troponin"],["bnp","NT-proBNP"],["uds","Urine drug screen"],["vbg","Venous blood gas"],["ua","Urinalysis"],["cxr","Chest X-ray"],["ecg","12-lead ECG"],["pocus","Bedside cardiac and IVC ultrasound (volume status)"],["aorta","Bedside ultrasound of the abdominal aorta (aneurysm)"],["ctpa","CT pulmonary angiography"]];
+const TESTS=[["cultures","Blood cultures"],["lactate","Lactate"],["cbc","Complete blood count (CBC)"],["bmp","Basic metabolic panel (BMP): sodium, potassium, chloride, bicarbonate, BUN, creatinine, glucose"],["lft","Liver function tests"],["coag","Coagulation: PT/INR, PTT"],["troponin","High-sensitivity troponin"],["bnp","NT-proBNP"],["uds","Urine drug screen"],["vbg","Venous blood gas"],["ua","Urinalysis"],["cxr","Chest X-ray"],["ecg","12-lead ECG"],["pocus","Bedside cardiac and IVC ultrasound (volume status)"],["aorta","Bedside ultrasound of the abdominal aorta (aneurysm)"],["ctpa","CT pulmonary angiography"],["srcimg","Imaging or sampling of a suspected source (CT, ultrasound)"],["otherlab","Other laboratory tests (lipase, CRP, viral tests, etc.)"]];
 const DECISIONS=[
  ["tier","Sepsis likelihood",["unlikely","possible","probable","definite"],"Assessment"],
  ["shock","Shock or hypoperfusion",["yes","possible: need more data","no"],"Assessment"],
@@ -287,10 +287,10 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
    Norepinephrine: titrated to MAP 66-68. Lactate falls 0.4 mmol/L per h once MAP >= 65 after fluids or vasopressor.
    Orders are carried out with usual ED delays; tests return only if ordered. */
 const DRAW={now:.2,"before ED disposition":1.5};
-const TURN={cultures:3.0,lactate:.4,cbc:.9,bmp:1.1,lft:1.2,coag:1.0,troponin:1.0,bnp:1.0,uds:1.0,vbg:.3,ua:.8,cxr:.4,ecg:0,pocus:0,aorta:0,ctpa:.8};
-const DONE_TXT={cultures:"Blood cultures drawn",lactate:"Lactate drawn",cbc:"CBC drawn",bmp:"BMP drawn",lft:"Liver function tests drawn",coag:"Coagulation tests drawn",troponin:"Troponin drawn",bnp:"NT-proBNP drawn",uds:"Urine drug screen sent",vbg:"Venous blood gas drawn",ua:"Urine sample sent",cxr:"Portable chest X-ray taken",ecg:"12-lead ECG recorded",pocus:"Bedside cardiac and IVC ultrasound done",aorta:"Bedside aortic ultrasound done",ctpa:"CT pulmonary angiography done"};
+const TURN={srcimg:1.0,otherlab:1.0,cultures:3.0,lactate:.4,cbc:.9,bmp:1.1,lft:1.2,coag:1.0,troponin:1.0,bnp:1.0,uds:1.0,vbg:.3,ua:.8,cxr:.4,ecg:0,pocus:0,aorta:0,ctpa:.8};
+const DONE_TXT={srcimg:"Source imaging or sampling done",otherlab:"Other laboratory tests sent",cultures:"Blood cultures drawn",lactate:"Lactate drawn",cbc:"CBC drawn",bmp:"BMP drawn",lft:"Liver function tests drawn",coag:"Coagulation tests drawn",troponin:"Troponin drawn",bnp:"NT-proBNP drawn",uds:"Urine drug screen sent",vbg:"Venous blood gas drawn",ua:"Urine sample sent",cxr:"Portable chest X-ray taken",ecg:"12-lead ECG recorded",pocus:"Bedside cardiac and IVC ultrasound done",aorta:"Bedside aortic ultrasound done",ctpa:"CT pulmonary angiography done"};
 const r1=x=>Math.round(x*10)/10;
-function simulate(dec,c){c=c||CASE;const P=c.phys;
+function simulate(dec,c){c=c||CASE;if(c.real)return simulateReal(dec,c);const P=c.phys;
  const orders={},XV={};let bolus=null,extra=[],vasoStart=null,vasoStop=null,abx=null,dispo=null;
  dec.forEach((d,i)=>{if(!d)return;const t=TPH[i];
   TESTKEYS.forEach(k=>{const v=d[k];if(orders[k]||DRAW[v]===undefined)return;const H=d._h&&d._h[k]!=null?d._h[k]:null;orders[k]={ordered:t,done:r1(t+(H!==null?Math.max(.1,H):(k==="ecg"||k==="pocus"||k==="aorta"?.1:k==="cxr"?.4:k==="ua"?.3:k==="ctpa"?Math.max(.6,DRAW[v]):DRAW[v])))}});
@@ -402,7 +402,7 @@ function radarCardSepsis(i,sim){const t=TPH[i],v=sim.vital(t),L=levelOfCare(sim,
 
 const NOT_COVERED="Troponin, NT-proBNP and urine drug screen: <b>no RADAR suggestion</b> (RADAR has no rule for these tests; your call)";
 const TSRC={cultures:"SSC #7",lactate:"SSC #8",cbc:"NICE NG253",bmp:"NICE NG253",lft:"NICE NG253",coag:"NICE NG253",vbg:"NICE NG253",ua:"NICE 1.11.2",cxr:"NICE 1.11.2",ecg:"clinician panel + ED practice",pocus:"SSC #49 + clinician panel: hypotension",aorta:"clinician panel: age ≥ 60, hypotension, near-fainting",ctpa:"AHA/ACC PE 2026: PE plausible while no infectious source is confirmed"};
-function radarCard(i,sim){const P=prerunCard(i,sim);if(P)return P;return CASE.id==="case-sepsis-urinary"?radarCardSepsis(i,sim):radarCardGeneric(i,sim)}
+function radarCard(i,sim){if(CASE.real)return CASE.card?prerunCard(i,sim,{card:CASE.card,model:"claude-haiku-5-5",real:true}):{badges:[],sections:[{h:"RADAR output",items:[{txt:"No RADAR output is available for this visit."}]}],pick:{}};const P=prerunCard(i,sim);if(P)return P;return CASE.id==="case-sepsis-urinary"?radarCardSepsis(i,sim):radarCardGeneric(i,sim)}
 function radarCardGeneric(i,sim){const t=TPH[i],v=sim.vital(t),L=levelOfCare(sim,t),m=L.m,lac=L.lac,A0=ALT[CASE.id];
  const done=k=>sim.orders[k]&&sim.orders[k].done<=t,ordered=k=>!!sim.orders[k],res=k=>sim.results.find(r=>r.k===k&&r.at<=t);
  const pick={},S=[];
@@ -505,7 +505,7 @@ function prerunCard(i,sim,live){if(!live&&typeof PRERUN==="undefined")return nul
  const done=k=>sim.orders[k]&&sim.orders[k].done<=t;
  const S=[],pick={};
  const lastCp=(C.checkpoints||[]).slice(-1)[0];const stoppedBefore=lastCp&&lastCp.cutoff<t&&C.stopped_at===lastCp.id;
- S.push({h:live?"Live RADAR output":"Pre-run RADAR output",items:[...(live?[{txt:`RADAR (${esc(live.model)}) was run live on <b>your own orders</b> up to this time point${live.cached?" (same orders as an earlier run, so the saved result is shown)":live.seconds?` (took ${Math.round(live.seconds)} s)`:""}.`}]:[{txt:`RADAR (${esc(PRERUN.model)}) was run in advance on this simulated patient along three pre-set order paths. Shown: the path closest to your orders so far: <b>${esc(near.P.label)}</b>.`},
+ S.push({h:live&&live.real?"RADAR output":live?"Live RADAR output":"Pre-run RADAR output",items:[...(live&&live.real?[{txt:`RADAR (${esc(live.model)}) was run in advance on <b>this patient's actual record</b>: the orders and results of the real ED team, not your orders. At each time point the card shows RADAR's latest step up to that time.`}]:live?[{txt:`RADAR (${esc(live.model)}) was run live on <b>your own orders</b> up to this time point${live.cached?" (same orders as an earlier run, so the saved result is shown)":live.seconds?` (took ${Math.round(live.seconds)} s)`:""}.`}]:[{txt:`RADAR (${esc(PRERUN.model)}) was run in advance on this simulated patient along three pre-set order paths. Shown: the path closest to your orders so far: <b>${esc(near.P.label)}</b>.`},
   {txt:near.diff.length?"Differences from your orders by now: "+esc(near.diff.join("; ")):"Your orders so far match this path."}]),
   {txt:cp?`RADAR's latest step: checkpoint ${esc(cp.id.replace("C","").replace("_","."))} h${cp.new_results&&cp.new_results.length?` (new results: ${cp.new_results.length})`:""}.`:(i===0?"RADAR's triage step (T0).":(live?"No new result had returned yet, so RADAR has not reassessed since triage.":"No new result had returned on this path, so RADAR has not reassessed since triage."))},
   ...(stoppedBefore?[{txt:`RADAR gave its level of care at ${esc(lastCp.id.replace("C","").replace("_","."))} h ; it keeps reassessing when new results arrive.`}]:[])]});
@@ -536,7 +536,7 @@ const liveJobs={};
 function liveDec(d){const o=Object.fromEntries(KEYS.filter(k=>d&&d[k]).map(k=>[k,d[k]]));if(d&&d._h&&Object.keys(d._h).length)o._h=d._h;if(d&&d._dose&&Object.keys(d._dose).length)o._dose=d._dose;if(d&&d._more)o._more=d._more;return o}
 const liveOn=()=>!!(LIVE_URL&&S.liveCode);
 function liveKey(caseId,tpi,dec){return caseId+"|"+tpi+"|"+JSON.stringify(dec.slice(0,tpi).map(d=>liveDec(d)))}
-function liveCard(caseId,tpi,dec,sim){if(!liveOn())return null;const L=(S.liveCards||{})[liveKey(caseId,tpi,dec)];return L&&L.status==="done"?prerunCard(tpi,sim,L):null}
+function liveCard(caseId,tpi,dec,sim){if(!liveOn()||CASE.real)return null;const L=(S.liveCards||{})[liveKey(caseId,tpi,dec)];return L&&L.status==="done"?prerunCard(tpi,sim,L):null}
 async function liveEnsure(caseId,tpi,dec,onDone){if(!liveOn())return;S.liveCards=S.liveCards||{};const key=liveKey(caseId,tpi,dec);const have=S.liveCards[key];
  if(have&&have.status==="done")return;if(liveJobs[key])return;liveJobs[key]=1;
  const H={"Content-Type":"application/json","X-Radar-Token":S.liveCode};
@@ -566,7 +566,7 @@ const sgn=n=>n>0?"+"+n:n<0?"\u2212"+(-n):"0";
 const confDefHtml=()=>`<table class="defs">${CONF_DEF.map(([n,t])=>`<tr><td><b>${n}</b></td><td>${t}</td></tr>`).join("")}</table>`;
 const radDefHtml=()=>`<table class="defs">${RAD_DEF.map(([n,h,t])=>`<tr><td><b>${sgn(n)}</b></td><td><b>${h}</b>: ${t}</td></tr>`).join("")}</table>`;
 const radOpts=(name,val,dis)=>`<div class="opts">${RAD_DEF.map(([n,h])=>`<label style="--oc:var(--o-${RADC[n]})"><input type="radio" name="${name}" value="${n}" ${val!==undefined&&val!==null&&+val===n?"checked":""} ${dis?"disabled":""}>${sgn(n)} ${h}</label>`).join("")}</div>`;
-function chartHtml(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1;const isNew=t=>tp>0&&t>prev&&t<=now;
+function chartHtml(sim){if(CASE.real)return chartHtmlReal(sim);const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1;const isNew=t=>tp>0&&t>prev&&t<=now;
  let h=`<h2>${esc(CASE.title)}</h2><p class="small muted adapted">${CASE.source==="adapted"?"Simulated patient built from an adapted real ED visit":"Fictional simulated patient (not from a real record)"}.</p><h3>Triage</h3><ul>${CASE.triage.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
  h+=`<h3>History</h3><ul>${CASE.problems.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><p class="small"><b>Home medications:</b> ${esc(CASE.homeMeds.join("; "))}</p><p class="small"><b>Baseline.</b> ${esc(CASE.baseline)}</p>`;
  const vs=VT.filter(t=>t<=now).map(sim.vital),anyF=vs.some(v=>v.fluid>0),anyV=vs.some(v=>v.ne>0);
@@ -592,7 +592,7 @@ const TXS=[["fluids","IV crystalloid bolus","mL"],["abx","Antibiotics","g"],["va
 const TXL=Object.fromEntries(TXS.map(x=>[x[0],x])),TESTL=Object.fromEntries(TESTS.map(([k,l])=>[k,l.split(":")[0]]));
 const TIERS=["unlikely","possible","probable","definite"],DISPOS=["not yet decided","discharge-level","observation-level","ICU-level care"];
 const TIER_DEF=[["unlikely","Sepsis is not a working diagnosis for this patient now."],["possible","Sepsis is one of several explanations; infection is not established."],["probable","Sepsis is the leading explanation; you would treat it as sepsis."],["definite","Infection is confirmed and there is organ dysfunction."]];
-const fresh=()=>({v:9,tab:"home",order:shuffle(CASES.map(c=>c.id)),ans:{own:{},radar:{}},cur:{own:null,radar:null},guide:0,calib:{},radarWarned:false,reviewer:{name:""},submitted:false,startedAt:new Date().toISOString(),nav:[]});
+const fresh=()=>({v:9,tab:"home",order:REAL?REAL.order.slice():shuffle(CASES.map(c=>c.id)),ans:{own:{},radar:{}},cur:{own:null,radar:null},guide:0,calib:{},radarWarned:false,reviewer:{name:""},submitted:false,startedAt:new Date().toISOString(),nav:[]});
 let S=fresh(),tp=0,tStart=Date.now(),pickOpen={},pendingSkip=false;setCase(S.order[0]);
 const blank=()=>({tier:"",dx:[],dxOther:"",tests:{},testsOther:"",tx:{},txOther:"",dispo:"",conf:null,other:"",done:false});
 const A=(tab,id)=>(S.ans[tab][id]=S.ans[tab][id]||[]);
@@ -651,39 +651,40 @@ function show(tab,id,i){whyArm=true;leave();ensure(tab,id,i);S.cur[tab]={id,i};S
 /* ---------- moving between patients and time points ---------- */
 function go(tab,id,i){
  if(tab==="radar"&&!allDone("own",id)){const k=firstOpen("own",id);
-  modal(`<h2>Finish this patient on your own first</h2><p>We found that you have not completed <b>Patient ${pn(id)}</b> at <b>${TP[k]}</b> on your own. RADAR's card for a patient is shown only after all five time points are done without it.</p><p><a href="#" data-go="own|${id}|${k}">Go to Patient ${pn(id)} · ${TP[k]} (on your own)</a></p>`,[{label:"Close"}]);return}
- if(i>0&&!isDone(tab,id,0)){modal(`<h2>Please start at T0</h2><p>T0 for Patient ${pn(id)} is not done yet. Please answer T0 first.</p>`,[{label:"Go to T0",primary:true,fn:()=>show(tab,id,0)}]);return}
+  modal(`<h2>Finish this patient on your own first</h2><p>We found that you have not completed <b>${pnm(id)}</b> at <b>${TP[k]}</b> on your own. RADAR's card for a patient is shown only after all five time points are done without it.</p><p><a href="#" data-go="own|${id}|${k}">Go to ${pnm(id)} · ${TP[k]} (on your own)</a></p>`,[{label:"Close"}]);return}
+ if(i>0&&!isDone(tab,id,0)){modal(`<h2>Please start at T0</h2><p>T0 for ${pnm(id)} is not done yet. Please answer T0 first.</p>`,[{label:"Go to T0",primary:true,fn:()=>show(tab,id,0)}]);return}
  const open=TP.map((_,k)=>k).filter(k=>k<i&&!isDone(tab,id,k));
  if(open.length){const names=open.map(k=>TP[k]).join(", ");
-  modal(`<h2>Skip the earlier time point${open.length>1?"s":""}?</h2><p>${names} ${open.length>1?"are":"is"} not done for Patient ${pn(id)}. ${tab==="own"?"If you skip, your T0 assessment is kept for "+(open.length>1?"them":"it")+" and no new orders are added there.":"If you skip, your own answers at "+(open.length>1?"those time points":"that time point")+" are kept unchanged."}</p>`,
+  modal(`<h2>Skip the earlier time point${open.length>1?"s":""}?</h2><p>${names} ${open.length>1?"are":"is"} not done for ${pnm(id)}. ${tab==="own"?"If you skip, your T0 assessment is kept for "+(open.length>1?"them":"it")+" and no new orders are added there.":"If you skip, your own answers at "+(open.length>1?"those time points":"that time point")+" are kept unchanged."}</p>`,
    [{label:"No, let me choose",fn:()=>modal(`<h2>Where do you want to go?</h2><ul>${open.map(k=>`<li><a href="#" data-go="${tab}|${id}|${k}">${TP[k]}</a></li>`).join("")}</ul>`,[{label:"Cancel"}])},
     {label:"Yes, skip and go to "+TP[i],primary:true,fn:()=>{const L=A(tab,id);open.forEach(k=>{L[k]=tab==="own"?{...carry(L[0],true),done:true,skipped:true,seconds:0}:{...clone(A("own",id)[k]),done:true,skipped:true,radarRating:null,seconds:0}});show(tab,id,i)}}]);return}
  show(tab,id,i)}
 function openRadarTab(){const enter=()=>{S.radarWarned=true;const ok=S.order.filter(id=>allDone("own",id));
   if(!ok.length){const id=(S.cur.own&&S.cur.own.id)||S.order[0],k=firstOpen("own",id);
-   modal(`<h2>Nothing to show yet</h2><p>We found that you have not completed <b>Patient ${pn(id)}</b> at <b>${TP[k]}</b> on your own. Please go back and finish; RADAR's card for a patient appears after all five time points are done without it.</p><p><a href="#" data-go="own|${id}|${k}">Go to Patient ${pn(id)} · ${TP[k]} (on your own)</a></p>`,[{label:"Close"}]);save();return}
+   modal(`<h2>Nothing to show yet</h2><p>We found that you have not completed <b>${pnm(id)}</b> at <b>${TP[k]}</b> on your own. Please go back and finish; RADAR's card for a patient appears after all five time points are done without it.</p><p><a href="#" data-go="own|${id}|${k}">Go to ${pnm(id)} · ${TP[k]} (on your own)</a></p>`,[{label:"Close"}]);save();return}
   const c=S.cur.radar&&ok.includes(S.cur.radar.id)?S.cur.radar:null,id=c?c.id:(ok.find(x=>!allDone("radar",x))||ok[0]);show("radar",id,c?c.i:firstOpen("radar",id))};
  if(S.radarWarned){enter();return}
  modal(`<h2>Before you open RADAR</h2><p>Please use this tab <b>only after you have finished a patient on your own</b>. Once you have seen RADAR's card for a patient, your own answers for that patient can no longer count as independent.</p>`,[{label:"Cancel"},{label:"I understand, continue",primary:true,fn:enter}])}
 function openOwnTab(){const c=S.cur.own;if(c){show("own",c.id,c.i);return}const id=S.order.find(x=>!allDone("own",x))||S.order[0];show("own",id,firstOpen("own",id))}
 
 /* ---------- header ---------- */
-function renderTabs(){const n=t=>S.order.filter(id=>allDone(t,id)).length;
- tabsEl.innerHTML=`<button type="button" class="tab ${S.tab==="home"?"on":""}" data-t="home">Home</button><button type="button" class="tab ${S.tab==="guide"?"on":""}" data-t="guide">1 · Tutorial and calibration</button><button type="button" class="tab ${S.tab==="own"?"on":""}" data-t="own">2 · On your own <span class="cnt">${n("own")}/5</span></button><button type="button" class="tab ${S.tab==="radar"?"on":""}" data-t="radar">3 · With RADAR <span class="cnt">${n("radar")}/5</span></button><span class="grow"></span>${S.nSubmit?`<span class="small muted" id="sub-note">Submitted ${S.nSubmit}× · last ${new Date(S.submittedAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span> `:""}<button type="button" class="primary" id="submit">${S.nSubmit?"Submit again":"Submit"}</button>`;
+function renderTabs(){const n=t=>scoredIds().filter(id=>allDone(t,id)).length;
+ tabsEl.innerHTML=`<button type="button" class="tab ${S.tab==="home"?"on":""}" data-t="home">Home</button><button type="button" class="tab ${S.tab==="guide"?"on":""}" data-t="guide">1 · Tutorial and calibration</button><button type="button" class="tab ${S.tab==="own"?"on":""}" data-t="own">2 · On your own <span class="cnt">${n("own")}/${nScored()}</span></button><button type="button" class="tab ${S.tab==="radar"?"on":""}" data-t="radar">3 · With RADAR <span class="cnt">${n("radar")}/${nScored()}</span></button><span class="grow"></span>${S.nSubmit?`<span class="small muted" id="sub-note">Submitted ${S.nSubmit}× · last ${new Date(S.submittedAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span> `:""}<button type="button" class="primary" id="submit">${S.nSubmit?"Submit again":"Submit"}</button>`;
  tabsEl.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{const t=b.dataset.t;if(t==="own")openOwnTab();else if(t==="radar")openRadarTab();else setTab(t)});
  tabsEl.querySelector("#submit").onclick=submitDialog}
 
 /* ---------- home ---------- */
-function renderHome(){const n=t=>S.order.reduce((s,id)=>s+TP.filter((_,i)=>isDone(t,id,i)).length,0);
+function renderHome(){const n=t=>scoredIds().reduce((s,id)=>s+TP.filter((_,i)=>isDone(t,id,i)).length,0);
  app.innerHTML=`<div class="panel"><h2>Welcome, and thank you for reviewing RADAR</h2>
- <p>RADAR is a decision-support tool for possible sepsis in the emergency department. With this review we want to learn <b>whether RADAR helps in clinical care, and how much</b>. You manage five simulated patients on your own, then look at the same patients with RADAR's card. Thank you for your time.</p>
- <p class="small muted">Nothing here affects real patients. One patient is adapted from a real visit with changed details; the others are fictional. Your answers are saved in this browser as you enter them; you can stop and come back.</p>
+ <p>RADAR is a decision-support tool for possible sepsis in the emergency department. With this review we want to learn <b>whether RADAR helps in clinical care, and how much</b>. You manage real, de-identified emergency department visits on your own, then look at the same visits with RADAR's card. The first ${REAL?REAL.practice.size:5} are practice patients and are not scored. Thank you for your time.</p>
+ <p class="small muted">Signed in as reviewer ${esc(REAL?REAL.clinician:"")}${REAL&&REAL.test?" (test account: all visits)":""}. The visits come from research databases (MIMIC-IV-ED, MC-MED) under a data use agreement: please do not copy, save or share patient information. Your answers are saved in this browser as you enter them; you can stop and come back. <a href="#" id="signout">Use a different access code</a></p>
  ${LIVE_URL?`<label style="display:block;max-width:420px;margin-top:8px">Live RADAR access code <span class="small muted">(from the RADAR team; leave empty to use the cards run in advance)</span><input type="password" id="r-code" value="${esc(S.liveCode||"")}" autocomplete="off"></label>`:""}</div>
  <div class="cards">
   <button type="button" class="card" data-t="guide"><span class="cn">1</span><b>Tutorial and calibration</b><span>How the review works, what each score means, and a few examples to align the scores. About 5 minutes.</span><span class="cgo">${S.calib.done?"Done · open again":"Start here"}</span></button>
-  <button type="button" class="card" data-t="own"><span class="cn">2</span><b>On your own</b><span>Five patients, five time points each (T0 to 6 h). Your orders are carried out and the patient responds.</span><span class="cgo">${n("own")} of 25 time points done</span></button>
-  <button type="button" class="card" data-t="radar"><span class="cn">3</span><b>With RADAR</b><span>The same patients with RADAR's card. A patient opens here after you have finished it on your own.</span><span class="cgo">${n("radar")} of 25 time points done</span></button>
+  <button type="button" class="card" data-t="own"><span class="cn">2</span><b>On your own</b><span>${REAL?REAL.practice.size+" practice patients first (not scored), then your "+nScored()+" patients":"Five patients"}, five time points each (T0 to 6 h). Results of the tests you order are shown as recorded.</span><span class="cgo">${n("own")} of ${nScored()*5} time points done</span></button>
+  <button type="button" class="card" data-t="radar"><span class="cn">3</span><b>With RADAR</b><span>The same patients with RADAR's card. A patient opens here after you have finished it on your own.</span><span class="cgo">${n("radar")} of ${nScored()*5} time points done</span></button>
  </div>`;
+ const so=app.querySelector("#signout");if(so)so.onclick=e=>{e.preventDefault();realSignOut()};
  const cd=app.querySelector("#r-code");if(cd)cd.oninput=()=>{S.liveCode=cd.value.trim()||null;saveSoon()};
  app.querySelectorAll(".card").forEach(b=>b.onclick=()=>{const t=b.dataset.t;if(t==="own")openOwnTab();else if(t==="radar")openRadarTab();else setTab(t)})}
 
@@ -734,7 +735,7 @@ const GUIDE=[
    `<div class="cards two"><div class="card static"><span class="cn">2</span><b>On your own</b><span>At each time point you read the chart and enter your plan. When you save, your orders are carried out: tests return later, treatments are given, and the vital signs respond.</span></div>
    <div class="card static"><span class="cn">3</span><b>With RADAR</b><span>The same patient and time points, now with RADAR's card beside your own answers. Edit your answers only if the card changes your mind, and rate the card. A patient opens here after all five time points are done on your own.</span></div></div>
    <p class="small muted">Everything is saved as you enter it; a time point turns green when it is saved. You can switch tabs or patients at any time and come back. A saved time point can be changed only before you open RADAR for that patient, and the later time points then have to be done again. Press <b>Submit</b> at the top right whenever you like: you do not need to finish first, you can submit as many times as you want, and your answers stay here so you can keep going.</p>`,
-  marks:[[".side","Five patients. Click a patient to switch at any time; your place in each one is kept.","L"],[".work .tl","Five time points for the patient you are on, done in order.","R"],["#f-chart","The chart: what is known at this time point. Your orders appear here when they are done.","br"],["#f-plan","Your plan for this time point. It is saved as you enter it.","R"]]},
+  marks:[[".side","Your patients. Click a patient to switch at any time; your place in each one is kept.","L"],[".work .tl","Five time points for the patient you are on, done in order.","R"],["#f-chart","The chart: what is known at this time point. Your orders appear here when they are done.","br"],["#f-plan","Your plan for this time point. It is saved as you enter it.","R"]]},
  {h:"Your plan: what to fill in",
   b:()=>`<div class="twocol"><div>`+demoWith(sim=>figHtml(`<div class="panel" id="f-plan2"><h2>What would you order now?</h2>${formHtml9(clone(DEMO_ANS),"own",sim)}</div>`,640,0,230))+`</div><div>
    <h3>Sepsis likelihood</h3><table class="defs">${TIER_DEF.map(([k,t])=>`<tr><td><b>${k}</b></td><td>${t}</td></tr>`).join("")}</table>
@@ -754,7 +755,7 @@ function renderGuide(){const i=Math.min(S.guide||0,GUIDE.length-1),P=GUIDE[i],C=
  const back=S.cur.own||S.cur.radar;
  app.innerHTML=`<div class="panel tut"><div class="actions"><span class="small muted">Tutorial and calibration · page ${i+1} of ${GUIDE.length}</span><span>${GUIDE.map((t,j)=>`<button type="button" class="dot ${j===i?"on":""}" data-p="${j}" aria-label="Page ${j+1}">${j+1}</button>`).join("")}</span></div>
  <h2 style="margin-bottom:10px">${i+1} · ${P.h}</h2>${P.b()}</div>${cal}
- <div class="panel"><div class="actions"><span>${S.last?`<button type="button" id="gret">Return to where I was (Patient ${pn(S.last.id)} · ${TP[S.last.i]})</button>`:""}</span><span>${i>0?`<button type="button" id="gprev">Back</button> `:""}${i<GUIDE.length-1?`<button type="button" class="primary" id="gnext">Next</button>`:`<button type="button" class="primary" id="gdone">${back?"Done":"Start with the first patient"}</button>`}</span></div></div>`;
+ <div class="panel"><div class="actions"><span>${S.last?`<button type="button" id="gret">Return to where I was (${pnm(S.last.id)} · ${TP[S.last.i]})</button>`:""}</span><span>${i>0?`<button type="button" id="gprev">Back</button> `:""}${i<GUIDE.length-1?`<button type="button" class="primary" id="gnext">Next</button>`:`<button type="button" class="primary" id="gdone">${back?"Done":"Start with the first patient"}</button>`}</span></div></div>`;
  const lay=()=>{if(S.tab!=="guide")return;const f=app.querySelector(".fig");if(f&&P.marks)figLay(f,P.marks)};lay();setTimeout(lay,60);setTimeout(lay,400);window.onresize=lay;
  app.querySelectorAll(".dot").forEach(d=>d.onclick=()=>{S.guide=+d.dataset.p;save();render();scrollTo(0,0)});
  const q=s=>app.querySelector(s);
@@ -780,7 +781,7 @@ function formHtml9(a,tab,sim){const now=TPH[tp];
   <input type="text" data-f="text" data-k="testsOther" value="${esc(a.testsOther)}" placeholder="Other tests (write in)" style="margin-top:6px"></div>
  <div class="fsec" id="sec-tx"><h3>Treatment</h3>${Object.entries(txState).filter(x=>x[1]).length?`<p class="small autonote">${Object.entries(txState).filter(x=>x[1]).map(([k,v])=>esc(TXL[k][1])+": "+esc(v)).join("; ")}</p>`:""}
   <details class="pick" data-pick="tx" ${pickOpen.tx?"open":""}><summary>${tp===0?"Choose treatments":"Choose treatments for now"} <span class="cnt">${nX} chosen</span></summary><div class="plist">${TXS.map(([k,l])=>`<label><input type="checkbox" data-f="xsel" data-k="${k}" ${a.tx[k]?"checked":""}> ${esc(l)}</label>`).join("")}</div></details>
-  ${Object.keys(a.tx).map(k=>{const s=a.tx[k],[,l,u]=TXL[k];return `<div class="item"><b>${esc(l)}</b>${whenHtml("x",k,s)}<span class="when">dose <input type="text" inputmode="decimal" class="numin wide" data-f="xdose" data-k="${k}" value="${esc(s.dose||"")}" aria-label="dose" placeholder="${k==="fluids"?String(30*CASE.weight):""}"> ${esc(u)}${k==="fluids"?` <span class="small muted">(30 mL/kg = ${(30*CASE.weight).toLocaleString("en-US")} mL)</span>`:""}</span><input type="text" data-f="xnote" data-k="${k}" value="${esc(s.note||"")}" placeholder="${k==="abx"?"which antibiotic(s)":k==="other"?"which treatment":"notes (optional)"}"></div>`}).join("")}
+  ${Object.keys(a.tx).map(k=>{const s=a.tx[k],[,l,u]=TXL[k];return `<div class="item"><b>${esc(l)}</b>${whenHtml("x",k,s)}<span class="when">dose <input type="text" inputmode="decimal" class="numin wide" data-f="xdose" data-k="${k}" value="${esc(s.dose||"")}" aria-label="dose" placeholder="${k==="fluids"?String(30*CASE.weight):""}"> ${esc(u)}${k==="fluids"?` <span class="small muted">(30 mL/kg = ${(30*CASE.weight).toLocaleString("en-US")} mL${CASE.weightUnknown?"; weight not in the record, 70 kg assumed":""})</span>`:""}</span><input type="text" data-f="xnote" data-k="${k}" value="${esc(s.note||"")}" placeholder="${k==="abx"?"which antibiotic(s)":k==="other"?"which treatment":"notes (optional)"}"></div>`}).join("")}
   <input type="text" data-f="text" data-k="txOther" value="${esc(a.txOther)}" placeholder="Other treatments (write in)" style="margin-top:6px"></div>
  <div class="fsec" id="sec-dispo"><h3>Level of care</h3><div class="frow"><div class="fl">Level of care</div>${pills("dispo",DISPOS,a.dispo)}</div></div>
  <div class="fsec" id="sec-conf"><h3>${tab==="radar"?"Has your confidence changed?":"Your confidence"}</h3><div class="frow"><div class="fl">${tab==="radar"?"How sure are you about this plan now?":"How sure are you about this plan?"} <span class="req">required</span></div><div>${pills("conf",[1,2,3,4,5],a.conf)}</div></div></div>
@@ -860,7 +861,7 @@ function cardHtml(R){const ids=[];const conf=p=>p.pct!=null?`<span class="conf c
  const bItem=(s,re)=>s?s.items.find(x=>re.test(plain(x.txt))):null,bConf=it=>!it?"":it.pct!=null?`${Math.round(it.pct)}%`:it.lik!=null?`${Math.round(it.lik)}% likely`:it.rule?"fixed rule":"";
  const rk=riskOf(R),extra=[rk!=null?`${R.riskKind||"risk model"} ${Math.round(rk*100)}%`:"",(bConf(bItem(A,/^Shock/i))||(R.shockPct!=null?`${Math.round(R.badges[1]&&/^Shock:\s*no\b/i.test(String(R.badges[1][0]))?100-R.shockPct:R.shockPct)}%`:"")),bConf(L?(L.items.filter(x=>/Level of care|Now:/.test(x.txt)).slice(-1)[0]||null):null)];
  const badges=R.badges.map((b,i)=>[b[0],b[1],extra[i]||""]).filter(([t])=>!/not yet decided/i.test(t));
- return `<div class="panel radar"><h3 style="margin-top:0">RADAR's card at ${TP[tp]}${R.prerun?" · run in advance":R.live?" · live":""}</h3><div>${badges.map(([t,f,x])=>`<span class="badge ${f?"fill":""}">${esc(hum(t))}${x?` <span style="font-weight:400">· ${esc(x)}</span>`:""}</span>`).join("")}</div>
+ return `<div class="panel radar"><h3 style="margin-top:0">RADAR's card at ${TP[tp]}${R.prerun?" · run in advance":R.live?(CASE.real?"":" · live"):""}</h3><div>${badges.map(([t,f,x])=>`<span class="badge ${f?"fill":""}">${esc(hum(t))}${x?` <span style="font-weight:400">· ${esc(x)}</span>`:""}</span>`).join("")}</div>
 ${A&&A.items.some(it=>/raised from unlikely/.test(String(it.txt)))?`<p class="small" style="margin:2px 0 4px"><b>Why "${esc(((A.items.map(it=>String(it.txt).match(/Sepsis:\s*<b>([^<]+)<\/b>/)).find(Boolean))||[,"possible"])[1].replace(/ sepsis$/,""))}":</b> RADAR's assessment alone gave "unlikely"${A.items.some(it=>/Evidence of infection:\s*<b>no/.test(String(it.txt)))?" (no evidence of infection, so it asked no further questions)":""}; RADAR's risk model raised the category.</p>`:""}
  <p class="small muted" style="margin:2px 0 0">Only what RADAR advises doing is listed. Hover over an item (or tap it) to see RADAR's reasons.</p>${h}
  ${ids.length?`<details class="gl" style="margin-top:10px"><summary>Guideline items cited (${ids.length})</summary><ul>${ids.map(x=>{const G=glLoc(x);return `<li>${esc(G.txt)} <button type="button" class="cp" data-copy="${esc(G.find)}">Copy to search</button>${G.url?` <a href="${G.url}" target="_blank" rel="noopener">Open the guideline</a>`:""}</li>`}).join("")}</ul><span class="small muted">The guideline text is not shown here; use the reference to find it. </span><a href="../kg/" target="_blank" rel="noopener">Open the knowledge graph</a></details>`:""}</div>`}
@@ -885,15 +886,15 @@ function ehrHtml(){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,L=(EHR[CASE.id]||[])
 /* ---------- the two working tabs ---------- */
 function bindCopy(){app.querySelectorAll("button.cp").forEach(b=>b.onclick=async()=>{const t=b.dataset.copy;try{await navigator.clipboard.writeText(t);b.textContent="Copied"}catch(e){b.textContent=t}setTimeout(()=>{b.textContent="Copy to search"},1800)})}
 function sideHtml(tab){return `<nav class="side" aria-label="Patients">${S.order.map((id,n)=>{const c=byId(id),lock=tab==="radar"&&!allDone("own",id),cur=S.cur[tab];
-  return `<div class="pt ${cur&&cur.id===id?"on":""} ${lock?"lock":""}" data-pt="${id}" role="button" tabindex="0" title="Open this patient where you left off"><div class="ptn">Patient ${n+1}${lock?` <span class="small muted">· finish on your own first</span>`:""}</div><div class="ptt small">${esc(c.title)}</div><div class="tps">${TP.map((t,i)=>{const a=A(tab,id)[i];return `<button type="button" data-id="${id}" data-i="${i}" class="tpb ${cur&&cur.id===id&&cur.i===i?"on":""} ${a&&a.done?"done":""} ${a&&(a.stale||a.redo)?"stale":""}" title="${a&&(a.stale||a.redo)?"An earlier time point changed: please do this one again":a&&a.done?"Done":"Not done"}">${t}</button>`}).join("")}</div></div>`}).join("")}
+  return `<div class="pt ${cur&&cur.id===id?"on":""} ${lock?"lock":""}" data-pt="${id}" role="button" tabindex="0" title="Open this patient where you left off"><div class="ptn">${pnm(id)}${lock?` <span class="small muted">· finish on your own first</span>`:""}</div><div class="ptt small">${esc(c.title)}</div><div class="tps">${TP.map((t,i)=>{const a=A(tab,id)[i];return `<button type="button" data-id="${id}" data-i="${i}" class="tpb ${cur&&cur.id===id&&cur.i===i?"on":""} ${a&&a.done?"done":""} ${a&&(a.stale||a.redo)?"stale":""}" title="${a&&(a.stale||a.redo)?"An earlier time point changed: please do this one again":a&&a.done?"Done":"Not done"}">${t}</button>`}).join("")}</div></div>`}).join("")}
   <p class="small muted">Green = saved. <span class="stalekey">Dashed</span> = an earlier time point changed; please do it again.</p></nav>`}
 function renderWork(tab){const c=S.cur[tab];if(!c){tab==="own"?openOwnTab():setTab("home");return}
  const id=c.id;setCase(id);tp=c.i;const a=ensure(tab,id,tp),dec=decs(tab,id,tp),sim=simFor(tab,id,tp);
  const notes=TP.slice(0,tp).map((t,i)=>{const s=src(tab,id,i);return s?[["Tests",s.testsOther],["Treatment",s.txOther],["Other",s.other]].filter(x=>x[1]&&x[1].trim()).map(x=>`${t} · ${x[0]}: ${esc(x[1])}`):[]}).flat();
- let R=null;if(tab==="radar"){R=liveCard(id,tp,dec,sim)||radarCard(tp,sim);a.card=cardRecord(R)}
+ let R=null;if(tab==="radar"){R=liveCard(id,tp,dec,sim)||radarCard(tp,sim);a.card=CASE.real?{checkpoint:R.live?R.live.checkpoint:null}:cardRecord(R)}
  const own=tab==="radar"?A("own",id)[tp]:null;
  app.innerHTML=`<div class="shell">${sideHtml(tab)}<div class="work">
-  <div class="actions"><span><b>Patient ${pn(id)} of 5</b> · ${tabName[tab]} · ${TP[tp]} <span class="small muted">(time point ${tp+1} of 5)</span>${a.stale||a.redo?` <span class="req">${a.why?TP[a.why.tp]+" changed"+(a.why.parts&&a.why.parts.length?" ("+a.why.parts.join(", ")+")":""):"an earlier time point changed"}: please save this one again</span>`:""}</span><span class="tl">${TP.map((t,i)=>{const x=A(tab,id)[i];return `<button type="button" data-id="${id}" data-i="${i}" class="tpb ${i===tp?"on":""} ${x&&x.done?"done":""} ${x&&(x.stale||x.redo)?"stale":""}">${t}</button>`}).join("")}</span><span class="toolbar"><button type="button" id="tb-guide">Tutorial and score definitions</button></span></div>
+  <div class="actions"><span><b>${pnm(id)} of ${ofN(id)}</b> · ${tabName[tab]} · ${TP[tp]} <span class="small muted">(time point ${tp+1} of 5)</span>${a.stale||a.redo?` <span class="req">${a.why?TP[a.why.tp]+" changed"+(a.why.parts&&a.why.parts.length?" ("+a.why.parts.join(", ")+")":""):"an earlier time point changed"}: please save this one again</span>`:""}</span><span class="tl">${TP.map((t,i)=>{const x=A(tab,id)[i];return `<button type="button" data-id="${id}" data-i="${i}" class="tpb ${i===tp?"on":""} ${x&&x.done?"done":""} ${x&&(x.stale||x.redo)?"stale":""}">${t}</button>`}).join("")}</span><span class="toolbar"><button type="button" id="tb-guide">Tutorial and score definitions</button></span></div>
   <div class="${tab==="radar"?"grid3":"grid"}"><div class="panel">${chartHtml(sim)}${notes.length?`<h3>What you wrote earlier</h3><ul class="small">${notes.map(x=>`<li>${x}</li>`).join("")}</ul>`:""}${ehrHtml()}${moreHtml()}</div>
   ${R?`<div style="min-width:0">${cardHtml(R)}</div>`:""}
   <div class="${tab==="radar"?"narrow":""}" style="display:flex;flex-direction:column;gap:12px;min-width:0">
@@ -910,7 +911,7 @@ function renderWork(tab){const c=S.cur[tab];if(!c){tab==="own"?openOwnTab():setT
  else if(a.done&&later.length){let asking=false;const guard=e=>{if(asking){e.preventDefault();e.stopPropagation();return}
    if(e.type==="keydown"&&(e.key==="Tab"||e.key==="Shift"))return;const t=e.target;if(!t.closest||!t.closest("input,textarea,label,summary"))return;
    e.preventDefault();e.stopPropagation();asking=true;
-   modal(`<h2>Change a saved time point?</h2><p>You have already saved ${TP[tp]} and ${later.map(k=>TP[k]).join(", ")} for Patient ${pn(id)}. If you change ${TP[tp]}, the patient's course changes, so <b>${later.map(k=>TP[k]).join(", ")}</b> will have to be done again.</p><p class="small muted">Your own answers can be changed only before you open RADAR for this patient.</p>`,
+   modal(`<h2>Change a saved time point?</h2><p>You have already saved ${TP[tp]} and ${later.map(k=>TP[k]).join(", ")} for ${pnm(id)}. If you change ${TP[tp]}, the patient's course changes, so <b>${later.map(k=>TP[k]).join(", ")}</b> will have to be done again.</p><p class="small muted">Your own answers can be changed only before you open RADAR for this patient.</p>`,
     [{label:"Keep it as it is",fn:()=>{asking=false}},{label:"Yes, change "+TP[tp],primary:true,fn:()=>{const L=A("own",id);a.done=false;a.redo=true;later.forEach(k=>{L[k].done=false;L[k].redo=true;L[k].why={tp,parts:[]}});save();render()}}])};
   ["mousedown","keydown","click"].forEach(ev=>form.addEventListener(ev,guard,true));app.querySelectorAll(".panel>.other textarea").forEach(x=>["mousedown","keydown"].forEach(ev=>x.addEventListener(ev,guard,true)))}
  bindForm(form,a,rer);bindCopy();
@@ -920,7 +921,7 @@ function renderWork(tab){const c=S.cur[tab];if(!c){tab==="own"?openOwnTab():setT
  app.querySelectorAll(".pt[data-pt]").forEach(p=>{p.onclick=e=>{if(e.target.closest(".tpb"))return;openPt(p)};p.onkeydown=e=>{if(e.key==="Enter"&&e.target===p)openPt(p)}});
  app.querySelector("#tb-guide").onclick=()=>{S.last={tab,id,i:tp};S.guide=tab==="radar"?2:1;setTab("guide")};
  const bk=app.querySelector("#back");if(bk)bk.onclick=()=>show(tab,id,tp-1);
- if(tab==="radar"&&liveOn()&&!R.live){const key=liveKey(id,tp,dec);const pr=app.querySelector(".panel.radar");if(pr)pr.insertAdjacentHTML("afterbegin",liveNoteHtml(key));const myTp=tp;
+ if(tab==="radar"&&liveOn()&&!R.live&&!CASE.real){const key=liveKey(id,tp,dec);const pr=app.querySelector(".panel.radar");if(pr)pr.insertAdjacentHTML("afterbegin",liveNoteHtml(key));const myTp=tp;
   liveEnsure(id,tp,dec,()=>{const cc=S.cur.radar;if(S.tab!=="radar"||!cc||cc.id!==id||cc.i!==myTp)return;const L=liveCard(id,myTp,dec,sim);if(L){swapCard(L);bindCopy();a.card=cardRecord(L);save()}})}
  app.querySelector("#next").onclick=()=>{const N=app.querySelector("#notice"),need=[];
   if(!a.conf)need.push(["sec-conf","how sure you are (1 to 5)"]);if(tab==="radar"&&(a.radarRating===null||a.radarRating===undefined))need.push(["sec-rad","your rating of RADAR's card"]);
@@ -938,28 +939,28 @@ function renderWork(tab){const c=S.cur[tab];if(!c){tab==="own"?openOwnTab():setT
   if(tab==="radar")a.changed=changedFields(a,own);
   if(tp<4){show(tab,id,tp+1);return}
   const pool=tab==="own"?S.order:S.order.filter(x=>allDone("own",x)),nxt=pool.find(x=>!allDone(tab,x));save();
-  if(nxt){modal(`<h2>Patient ${pn(id)} is done ${tabName[tab]}</h2><p>Next: Patient ${pn(nxt)}.${tab==="own"?" This patient is now also open in tab 3 (With RADAR).":""}</p>`,[...(tab==="own"?[{label:"Open this patient with RADAR",fn:()=>{S.cur.radar=null;openRadarTab()}}]:[]),{label:"Go to Patient "+pn(nxt),primary:true,fn:()=>show(tab,nxt,firstOpen(tab,nxt))}]);render();return}
-  if(tab==="own"){modal(`<h2>All five patients are done on your own</h2><p>Thank you. The next part is tab 3, the same patients with RADAR's card.</p>`,[{label:"Stay here"},{label:"Open tab 3 · With RADAR",primary:true,fn:openRadarTab}]);render();return}
+  if(nxt){modal(`<h2>${pnm(id)} is done ${tabName[tab]}</h2><p>Next: ${pnm(nxt)}.${tab==="own"?" This patient is now also open in tab 3 (With RADAR).":""}</p>`,[...(tab==="own"?[{label:"Open this patient with RADAR",fn:()=>{S.cur.radar=null;openRadarTab()}}]:[]),{label:"Go to "+pnm(nxt),primary:true,fn:()=>show(tab,nxt,firstOpen(tab,nxt))}]);render();return}
+  if(tab==="own"){modal(`<h2>All patients are done on your own</h2><p>Thank you. The next part is tab 3, the same patients with RADAR's card.</p>`,[{label:"Stay here"},{label:"Open tab 3 · With RADAR",primary:true,fn:openRadarTab}]);render();return}
   const rest=S.order.filter(x=>!allDone("radar",x));
-  modal(rest.length?`<h2>Patient ${pn(id)} is done with RADAR</h2><p>${rest.length} patient${rest.length>1?"s are":" is"} not yet finished on your own; they open here once they are.</p>`:`<h2>All five patients are done with RADAR</h2><p>Thank you. Press <b>Submit</b> at the top right to send your results.</p>`,rest.length?[{label:"Go to tab 2 · On your own",primary:true,fn:()=>{const x=rest[0];show("own",x,firstOpen("own",x))}}]:[{label:"Close"},{label:"Submit",primary:true,fn:submitDialog}]);render()}}
+  modal(rest.length?`<h2>${pnm(id)} is done with RADAR</h2><p>${rest.length} patient${rest.length>1?"s are":" is"} not yet finished on your own; they open here once they are.</p>`:`<h2>All patients are done with RADAR</h2><p>Thank you. Press <b>Submit</b> at the top right to send your results.</p>`,rest.length?[{label:"Go to tab 2 · On your own",primary:true,fn:()=>{const x=rest[0];show("own",x,firstOpen("own",x))}}]:[{label:"Close"},{label:"Submit",primary:true,fn:submitDialog}]);render()}}
 
-function render(){renderTabs();document.body.classList.add("compact");statusEl.hidden=S.tab==="home";
+function render(){if(!REAL){document.body.classList.add("compact");statusEl.hidden=true;if(S.tab==="guide"){renderLoginTabs();renderGuide()}else renderLogin();return}renderTabs();document.body.classList.add("compact");statusEl.hidden=S.tab==="home";
  if(S.tab==="guide")renderGuide();else if(S.tab==="own"||S.tab==="radar")renderWork(S.tab);else renderHome()}
 
 /* ===================== Saving and sending ===================== */
 const SEND_URL="https://script.google.com/macros/s/AKfycbxA62PI2MjBe_kUB02AY-V1ELp77v9Gk9lly_xnEUPJGjvIZMFb_mO-KuNi1kHagHnW/exec";
-function payload(){const ev=(tab,id)=>{const x=simFor(tab,id,5);return {events:x.events,results:x.results.map(r=>({name:r.name,at:r.at})),vitals:VT.map(x.vital)}};
+function payload(){const ev=(tab,id)=>{const x=simFor(tab,id,5);return {events:x.events,results:x.results.map(r=>({name:r.name,at:r.at})),vitals:REAL?undefined:VT.map(x.vital)}};
  const st=JSON.parse(JSON.stringify({...S,liveCode:undefined,liveCards:undefined}));
- return {tool:"RADAR clinician review",version:"sim-9",sentAt:new Date().toISOString(),submissionNo:S.nSubmit||1,liveMode:!!LIVE_URL,...st,
+ return {tool:"RADAR clinician review",version:REAL?"real-1":"sim-9",clinician:REAL?REAL.clinician:null,testAccount:REAL?REAL.test:null,practice:REAL?[...REAL.practice]:[],sentAt:new Date().toISOString(),submissionNo:S.nSubmit||1,liveMode:!!LIVE_URL,...st,
   progress:Object.fromEntries(S.order.map(id=>[id,{own:TP.map((_,i)=>isDone("own",id,i)),radar:TP.map((_,i)=>isDone("radar",id,i))}])),
   course:Object.fromEntries(S.order.filter(id=>isDone("own",id,0)).map(id=>[id,{own:ev("own",id),withRadar:allDone("own",id)&&isDone("radar",id,0)?ev("radar",id):null}]))}}
 async function sendResults(){if(!SEND_URL)return false;try{await fetch(SEND_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload())});return true}catch(e){return false}}
-async function save(loud){try{localStorage.setItem(KEY,JSON.stringify(S));statusEl.textContent="Saved in this browser "+new Date().toLocaleTimeString()}catch(e){statusEl.textContent="This browser cannot keep answers; please finish in one sitting."}}
+async function save(loud){if(!REAL)return;try{localStorage.setItem(realKey()||KEY,JSON.stringify(S));statusEl.textContent="Saved in this browser "+new Date().toLocaleTimeString()}catch(e){statusEl.textContent="This browser cannot keep answers; please finish in one sitting."}}
 function download(){const data=payload();const blob=new Blob([JSON.stringify(data,null,1)],{type:"application/json"});const a=document.createElement("a");
  const nm=(S.reviewer.name||"reviewer").replace(/[^A-Za-z0-9]+/g,"_");a.href=URL.createObjectURL(blob);a.download=`RADAR_review_${nm}_sim9.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
-function submitDialog(){leave();const cnt=t=>S.order.reduce((s,id)=>s+TP.filter((_,i)=>isDone(t,id,i)).length,0),o=cnt("own"),r=cnt("radar");closeModal();
+function submitDialog(){leave();const cnt=t=>scoredIds().reduce((s,id)=>s+TP.filter((_,i)=>isDone(t,id,i)).length,0),o=cnt("own"),r=cnt("radar");closeModal();
  const m=document.createElement("div");m.className="modal";m.id="modal";
- m.innerHTML=`<div class="mbox" role="dialog" aria-modal="true"><h2>Submit your results</h2><p>Done so far: <b>${o} of 25</b> time points on your own and <b>${r} of 25</b> with RADAR. You can submit at any time, finished or not, and as many times as you like. Your answers stay here, and we use your latest submission.${S.nSubmit?` (Submitted ${S.nSubmit} time${S.nSubmit>1?"s":""} so far.)`:""}</p>
+ m.innerHTML=`<div class="mbox" role="dialog" aria-modal="true"><h2>Submit your results</h2><p>Done so far: <b>${o} of ${nScored()*5}</b> time points on your own and <b>${r} of ${nScored()*5}</b> with RADAR. You can submit at any time, finished or not, and as many times as you like. Your answers stay here, and we use your latest submission.${S.nSubmit?` (Submitted ${S.nSubmit} time${S.nSubmit>1?"s":""} so far.)`:""}</p>
   <label style="display:block">Your name<input type="text" id="s-name" value="${esc(S.reviewer.name||"")}" autocomplete="name"></label>
   <label class="other">Any other comment for the RADAR team <span class="small muted">(optional)</span><textarea id="s-cm">${esc(S.comment||"")}</textarea></label>
   <p class="err" id="s-e"></p><div class="actions"><span></span><span><button type="button" id="s-no">Go back</button> <button type="button" class="primary" id="s-yes">Submit my results</button></span></div></div>`;
@@ -972,17 +973,17 @@ const RS=document.getElementById("restart");
 function restartUI(){RS.innerHTML=`<button type="button" id="rs-btn">Start over</button>`;RS.querySelector("#rs-btn").onclick=()=>{
  RS.innerHTML=`<span class="small">Clear all your answers and start again?</span> <button type="button" id="rs-no">Cancel</button> <button type="button" class="primary" id="rs-yes">Yes, start over</button>`;
  RS.querySelector("#rs-no").onclick=restartUI;
- RS.querySelector("#rs-yes").onclick=()=>{S=fresh();setCase(S.order[0]);tp=0;try{localStorage.removeItem(KEY)}catch(e){};restartUI();render();scrollTo(0,0);statusEl.textContent="Started a new review."}}}
+ RS.querySelector("#rs-yes").onclick=()=>{S=fresh();setCase(S.order[0]);tp=0;try{localStorage.removeItem(realKey()||KEY)}catch(e){};restartUI();render();scrollTo(0,0);statusEl.textContent="Started a new review."}}}
 restartUI();
-try{const v=localStorage.getItem(KEY);if(v){const o=JSON.parse(v);if(o.v===9&&o.order&&o.order.length===CASES.length&&o.order.every(byId)){S={...S,...o};if(Object.values(S.ans.own).some(L=>L&&L.length))statusEl.textContent="Picked up where you left off."}}}catch(e){}
+/* saved answers are restored after sign-in (realLoad) */
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="sim-9 2026-12-04T05:28:44Z";
+const BUILD="real-1 2026-12-05T02:32:21Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
-  leave();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  leave();try{localStorage.setItem(realKey()||KEY,JSON.stringify(S))}catch(e){}
   try{await fetch(location.href,{cache:"reload"})}catch(e){}
   location.reload()}catch(e){}}
 /* live mode: ask for the access code the first time the page is opened with ?live= (Yana 2026-11-23) */
@@ -995,8 +996,127 @@ function askLiveCode(){let v="";
  i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();const p=document.querySelector("#modal button.primary");if(p)p.click()}};i.focus()}
 if(LIVE_URL&&!S.liveCode&&!S.liveSkip)setTimeout(askLiveCode,300);
 checkVersion();
-window.addEventListener("beforeunload",()=>{leave();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}});
-render();
+window.addEventListener("beforeunload",()=>{leave();try{localStorage.setItem(realKey()||KEY,JSON.stringify(S))}catch(e){}});
+
+/* ===================== Real visits (PY-232) =====================
+   The page asks the review server for the reviewer's visits with their access code (POST /review/visits). Visits come as
+   opaque aliases with page data from the real record and RADAR's card from the final evaluation run on that record.
+   Nothing is simulated: results and vital signs are shown as recorded. A test the reviewer orders that the record does
+   not have is shown as "No result in the record". No visit data is kept in this browser; only the reviewer's answers. */
+var REAL=null;
+const REAL_URL=(()=>{try{const u=new URLSearchParams(location.search).get("server");if(u){const x=new URL(u);if(x.protocol==="https:"||["localhost","127.0.0.1"].includes(x.hostname))return x.origin}}catch(e){}return "https://radar-live-p7zhf7a3ta-uc.a.run.app"})();
+const CODE_KEY="radar-review-code";
+const realKey=()=>REAL?"radar-review-real1-"+REAL.clinician:null;
+const isPractice=id=>!!(REAL&&REAL.practice.has(id));
+const scoredIds=()=>S.order.filter(id=>!isPractice(id));
+const nScored=()=>scoredIds().length;
+function pnm(id){if(isPractice(id))return "Practice patient "+(S.order.filter(isPractice).indexOf(id)+1);return "Patient "+(scoredIds().indexOf(id)+1)}
+const ofN=id=>isPractice(id)?REAL.practice.size:nScored();
+const RKEYS={cultures:1,lactate:1,cbc:1,bmp:1,lft:1,coag:1,troponin:1,bnp:1,uds:1,vbg:1,ua:1,cxr:1,ecg:1,pocus:1,aorta:1,ctpa:1,srcimg:1,otherlab:1};
+function realToCase(v,practice){return {id:v.id,real:true,practice,title:v.title||"Patient",triage:v.triage||[],problems:v.problems||[],homeMeds:v.homeMeds||[],
+ baseline:v.baseline||"",weight:70,weightUnknown:true,abx:"as ordered",vitals:v.vitals||[],rres:v.results||[],reports:v.reports||[],prior:v.prior_visits||[],
+ record:v.record||{},card:v.card||null,modelNote:""}}
+
+/* ----- what happens to the reviewer's orders on a real visit ----- */
+function simulateReal(dec,c){const orders={},XV={};let bolus=null,extra=[],vasoStart=null,vasoStop=null,abx=null,dispo=null;
+ dec.forEach((d,i)=>{if(!d)return;const t=TPH[i];
+  TESTKEYS.forEach(k=>{const v=d[k];if(orders[k]||DRAW[v]===undefined)return;const H=d._h&&d._h[k]!=null?d._h[k]:null;orders[k]={ordered:t,done:r1(t+(H!==null?Math.max(.1,H):(v==="now"?.2:1.5)))}});
+  if(abx===null&&(d.abx==="within 1 h"||d.abx==="within 3 h"))abx=r1(t+(d._h&&d._h.abx!=null?Math.max(.3,d._h.abx):(d.abx==="within 1 h"?.6:2.0)));
+  if(d.fluids==="give"){const FV=d._dose&&d._dose.fluids>0?d._dose.fluids:null,FH=d._h&&d._h.fluids!=null?d._h.fluids:0;
+   if(!bolus)bolus={start:r1(t+.2+FH),end:r1(t+1.2+FH),vol:FV||30*c.weight};else{const x=r1(Math.max(t+.1+FH,bolus.end));extra.push(x);XV[x]=(XV[x]||0)+(FV||500)}}
+  if(d.vaso==="start or continue"&&vasoStart===null)vasoStart=r1(t+.25);
+  if(d.vaso==="hold or stop"&&vasoStart!==null&&vasoStop===null&&t>vasoStart)vasoStop=t;
+  if(!dispo&&d.dispo&&d.dispo!=="not yet decided")dispo={where:d.dispo,at:t}});
+ const fluidVol=t=>{let v=0;if(bolus&&t>bolus.start)v+=Math.min(1,(t-bolus.start)/(bolus.end-bolus.start))*bolus.vol;extra.forEach(s=>{if(t>s)v+=Math.min(1,(t-s)/.5)*(XV[s]||500)});return Math.round(v)};
+ const onVaso=t=>vasoStart!==null&&t>=vasoStart&&(vasoStop===null||t<vasoStop);
+ const V=(c.vitals||[]).slice().sort((a,b)=>a.t-b.t);
+ const vital=t=>{const L=V.filter(v=>v.t<=t+1e-9).slice(-1)[0]||{};const m=L.map!=null?L.map:(L.sbp&&L.dbp?Math.round((L.sbp+2*L.dbp)/3):null);
+  return {t,T:L.T??"",hr:L.hr??"",rr:L.rr??"",spo2:L.spo2??"",bp:L.sbp?`${L.sbp}/${L.dbp??"–"}`:"",map:m,ne:0,fluid:fluidVol(t),recordedAt:L.t??null}};
+ const results=[];
+ Object.entries(orders).forEach(([k,o])=>{const tu=TURN[k]??1,R=(c.rres||[]).filter(r=>r.k===k);
+  if(!R.length){results.push({k,at:r1(o.done+tu),name:TESTL[k],items:[["No result in the record: this test was not done during this visit.",0]],none:true});return}
+  R.forEach(r=>results.push({k,at:r1(Math.max(r.avail!=null?r.avail:r.sample+tu,o.done+tu)),sample:r.sample,name:TESTL[k],items:r.items||[]}))});
+ const events=[];const at0=t=>t===0?"T0":t+" h";
+ Object.entries(orders).forEach(([k,o])=>events.push({at:o.done,txt:`${TESTL[k]}: requested · ordered at ${at0(o.ordered)}`}));
+ if(abx!==null)events.push({at:abx,txt:`Broad-spectrum antibiotics given (${c.abx})`});
+ if(bolus)events.push({at:bolus.start,txt:`Lactated Ringer's ${Math.round(bolus.vol).toLocaleString("en-US")} mL started, runs to ${bolus.end} h`});
+ extra.forEach(s=>events.push({at:s,txt:`Lactated Ringer's ${Math.round(XV[s]||500)} mL bolus started`}));
+ if(vasoStart!==null)events.push({at:vasoStart,txt:"Norepinephrine started, titrated to MAP ≥ 65"});
+ if(vasoStop!==null)events.push({at:vasoStop,txt:"Norepinephrine stopped"});
+ if(dispo)events.push({at:dispo.at,txt:`Bed requested: ${dispo.where}`});
+ return {real:true,orders,abx,bolus,extra,extraVol:XV,vasoStart,vasoStop,dispo,vital,map:t=>vital(t).map,lact:()=>null,fluidVol,onVaso,results,events}}
+
+/* ----- the chart for a real visit ----- */
+const hh=t=>t===0?"0.0 h":Number(t).toFixed(1)+" h";
+function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp>0&&t>prev&&t<=now+1e-9,C=CASE,id=C.id;
+ const fold=(key,label,n,body,peek)=>`<details class="gl rec" ${peek?`data-peek="${key}"`:""}><summary>${label}${n!=null?` (${n})`:""}</summary>${body}</details>`;
+ let h=`<h2>${esc(C.title)}</h2><p class="small muted adapted">${C.practice?"<b>Practice patient (not scored).</b> ":""}A real emergency department visit from a de-identified research record. Everything shown is from the record at the time it was recorded; nothing is simulated.</p>`;
+ h+=`<h3>Triage</h3><ul>${C.triage.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
+ h+=`<h3>History</h3>${C.problems.length?`<ul>${C.problems.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:`<p class="small muted">No problem list in the record.</p>`}`;
+ h+=fold("meds","Home medications",C.homeMeds.length,C.homeMeds.length?`<p class="small">${esc(C.homeMeds.join("; "))}</p>`:`<p class="small muted">None recorded.</p>`);
+ h+=fold("baseline","Earlier results (before this visit)",null,`<p class="small">${esc(C.baseline||"None recorded.")}</p>`);
+ if(C.prior.length)h+=fold("prior","Earlier visits",C.prior.length,`<ul class="small">${C.prior.map(p=>`<li>${p.days_before!=null?esc(p.days_before)+" days before":"Earlier"}${p.type?" · "+esc(p.type):""}${p.complaint?" · "+esc(p.complaint):""}${(p.diagnoses||[]).length?" · "+esc(p.diagnoses.join("; ")):""}${p.diagnosis?" · "+esc(p.diagnosis):""}${p.disposition?" · "+esc(p.disposition):""}</li>`).join("")}</ul>`);
+ const vs=C.vitals.filter(v=>v.t<=now+1e-9),cell=x=>x==null||x===""?"–":esc(x);
+ h+=`<h3>Vital signs (as recorded)</h3>`+(vs.length?`<div class="scroll"><table class="vt"><tr><th>Time</th><th>T °C</th><th>HR</th><th>RR</th><th>SpO₂</th><th>BP</th><th>MAP</th></tr>${vs.map(v=>{const m=v.map!=null?v.map:(v.sbp&&v.dbp?Math.round((v.sbp+2*v.dbp)/3):null);
+  return `<tr class="${isNew(v.t)?"new":""}"><td>${hh(v.t)}</td><td>${v.T!=null?Number(v.T).toFixed(1):"–"}</td><td>${cell(v.hr)}</td><td>${cell(v.rr)}</td><td>${v.spo2!=null?esc(v.spo2)+"%":"–"}</td><td>${v.sbp?esc(v.sbp)+"/"+cell(v.dbp):"–"}</td><td>${m!=null?`<b class="${m<65?"lowmap":""}">${m}</b>`:"–"}</td></tr>`}).join("")}</table></div>`:`<p class="small muted">No vital signs recorded yet.</p>`);
+ if(sim.fluidVol(now)>0)h+=`<p class="small muted">IV fluid you ordered, given so far: ${sim.fluidVol(now)} mL. Vital signs above are the recorded ones; they do not respond to your orders.</p>`;
+ const mine=sim.results.filter(r=>r.at<=now+1e-9).sort((a,b)=>a.at-b.at);
+ h+=`<h3>Your results</h3>`+(mine.length?mine.map(r=>{const n=isNew(r.at),ab=r.items.filter(i=>i[1]).length;
+  return `<details class="pn ${n?"new":""} ${r.none?"none":""}" open><summary><span class="tag">${n?"NEW · ":""}${hh(r.at)}</span><b>${esc(r.name)}</b>${r.sample!=null?` <span class="small muted">sample ${hh(r.sample)}</span>`:""}${r.items.length>2?` <span class="small muted">${r.items.length} results${ab?" · "+ab+" abnormal":""}</span>`:""}</summary><div class="pv">${r.items.map(([s,a])=>`<span class="${a?"ab":""}">${esc(s)}</span>`).join("")}</div></details>`}).join(""):`<p class="muted small">${tp===0?"Results appear here once the tests you order return.":"No results yet."}</p>`);
+ const wait=[...new Set(Object.keys(sim.orders).filter(k=>!sim.results.some(r=>r.k===k&&r.at<=now+1e-9)))];
+ if(wait.length)h+=`<p class="small muted">Waiting for: ${wait.map(k=>esc(TESTL[k])).join("; ")}</p>`;
+ const evs=sim.events.filter(e=>e.at<=now+1e-9).sort((a,b)=>a.at-b.at),pend=sim.events.filter(e=>e.at>now+1e-9).sort((a,b)=>a.at-b.at);
+ h+=`<h3>Your orders: done by the team</h3>`+(evs.length?`<ul>${evs.map(e=>`<li class="${isNew(e.at)?"new":""}">${hh(e.at)} · ${esc(e.txt)}</li>`).join("")}</ul>`:(tp===0?`<p class="muted small">Your T0 orders are carried out after you save.</p>`:`<p class="muted small">No orders so far.</p>`));
+ if(pend.length)h+=`<h3>In progress (expected time)</h3><ul class="small">${pend.map(e=>`<li>expected ${hh(e.at)} · ${esc(e.txt)}</li>`).join("")}</ul>`;
+ // the original record: results the reviewer did not order, full reports, and (after saving) what the real team did
+ const ord=new Set(Object.keys(sim.orders)),other=C.rres.filter(r=>!ord.has(r.k)&&(r.avail!=null?r.avail:r.sample+(TURN[r.k]??1))<=now+1e-9);
+ h+=`<h3 class="rech">From the original record</h3><p class="small muted">Folded on purpose: open only if you want to see it. Opening is recorded.</p>`;
+ h+=fold("other",`Other results in the original record (you did not order them)`,other.length,other.length?other.map(r=>`<details class="pn"><summary><span class="tag">${hh(r.avail!=null?r.avail:r.sample)}</span><b>${esc(TESTL[r.k]||r.k)}</b> <span class="small muted">sample ${hh(r.sample)}</span></summary><div class="pv">${(r.items||[]).map(([s,a])=>`<span class="${a?"ab":""}">${esc(s)}</span>`).join("")}</div></details>`).join(""):`<p class="small muted">None by ${TP[tp]}.</p>`,1);
+ const reps=C.reports.filter(r=>r.t<=now+1e-9);
+ if(reps.length)h+=fold("reports","Full imaging and ECG reports in the original record",reps.length,reps.map(r=>`<div class="small" style="margin:6px 0"><b>${hh(r.t)} · ${r.kind==="ecg"?"ECG machine read":"Imaging report"}</b><div style="white-space:pre-wrap">${esc(r.text)}</div></div>`).join(""),1);
+ if(isDone("own",id,tp)){const R=C.record||{},L=[];
+  (R.abx||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`Antibiotic given: ${x.med||"recorded"}`]));
+  (R.fluids||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`IV fluid: ${x.ml!=null?x.ml+" mL":"volume not recorded"}${x.product?" "+x.product:""}`]));
+  (R.vaso||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`Vasopressor started: ${x.agent||"recorded"}`]));
+  Object.entries(R.first_test||{}).filter(([,t])=>t<=now+1e-9).forEach(([k,t])=>L.push([t,`Test sample taken: ${TESTL[k]||k}`]));
+  L.sort((a,b)=>a[0]-b[0]);
+  h+=fold("team",`What the actual ED team did by ${TP[tp]}`,L.length,L.length?`<ul class="small">${L.map(([t,x])=>`<li>${hh(t)} · ${esc(x)}</li>`).join("")}</ul>`:`<p class="small muted">Nothing recorded by ${TP[tp]}.</p>`,1)}
+ else h+=`<p class="small muted">What the actual ED team did by ${TP[tp]} can be opened here after you save this time point.</p>`;
+ return h}
+/* record which folded record sections the reviewer opens (on the answer for this patient and time point) */
+document.addEventListener("toggle",e=>{const d=e.target;if(!d||!d.dataset||!d.dataset.peek||!d.open||!CASE.real)return;const tab=S.tab,c=S.cur[tab];if(!c)return;
+ const a=A(tab,c.id)[c.i];if(!a)return;a.peek=a.peek||[];a.peek.push({what:d.dataset.peek,at:new Date().toISOString(),saved:!!a.done});saveSoon()},true);
+
+/* ----- signing in with the access code ----- */
+async function realFetch(code){const r=await fetch(REAL_URL+"/review/visits",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code})});
+ if(r.status===401)throw new Error("code");if(r.status===429)throw new Error("many");if(!r.ok)throw new Error("server "+r.status);return r.json()}
+function realLoad(j,code){const seen=new Set(),tut=[],vis=[];
+ (j.tutorial||[]).forEach(v=>{if(!seen.has(v.id)){seen.add(v.id);tut.push(realToCase(v,true))}});
+ (j.visits||[]).forEach(v=>{if(!seen.has(v.id)){seen.add(v.id);vis.push(realToCase(v,false))}});
+ CASES.splice(0,CASES.length,...tut,...vis);
+ REAL={clinician:j.clinician,test:!!j.test,version:j.version,order:[...tut,...vis].map(c=>c.id),practice:new Set(tut.map(c=>c.id))};
+ try{localStorage.setItem(CODE_KEY,code)}catch(e){}
+ S=fresh();
+ try{const v=localStorage.getItem(realKey());if(v){const o=JSON.parse(v);if(o.v===9&&o.order&&o.order.length===REAL.order.length&&o.order.every(byId)){S={...S,...o};statusEl.textContent="Picked up where you left off."}}}catch(e){}
+ setCase(S.order[0]);tp=0;render()}
+function renderLoginTabs(){tabsEl.innerHTML=`<button type="button" class="tab ${S.tab!=="guide"?"on":""}" data-t="home">Home</button><button type="button" class="tab ${S.tab==="guide"?"on":""}" data-t="guide">Tutorial and score definitions</button>`;
+ tabsEl.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;render();scrollTo(0,0)})}
+function renderLogin(msg,busy){S.tab="home";renderLoginTabs();
+ app.innerHTML=`<div class="panel"><h2>Welcome, and thank you for reviewing RADAR</h2>
+ <p>RADAR is a decision-support tool for possible sepsis in the emergency department. With this review we want to learn <b>whether RADAR helps in clinical care, and how much</b>. You will manage real, de-identified emergency department visits on your own, then look at the same visits with RADAR's output.</p>
+ <label style="display:block;max-width:420px;margin-top:10px">Your access code <span class="small muted">(from the RADAR team)</span><input type="password" id="lg-code" autocomplete="off" ${busy?"disabled":""}></label>
+ <p><button type="button" class="primary" id="lg-go" ${busy?"disabled":""}>${busy?"Loading your patients…":"Open my patients"}</button></p><p class="err" id="lg-e">${msg?esc(msg):""}</p>
+ <p class="small muted">The visits come from research databases (MIMIC-IV-ED, MC-MED) under a data use agreement: please do not copy, save or share any patient information shown here. Your access code works only for your own patients.</p></div>`;
+ const i=app.querySelector("#lg-code"),go=async()=>{const v=i.value.trim();if(!v){app.querySelector("#lg-e").textContent="Please enter your access code.";return}await realSignIn(v)};
+ app.querySelector("#lg-go").onclick=go;i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}};if(!busy)i.focus()}
+async function realSignIn(code,quiet){renderLogin("",true);
+ try{realLoad(await realFetch(code),code)}
+ catch(e){const m=String(e.message||e);if(m==="code")try{localStorage.removeItem(CODE_KEY)}catch(x){}
+  renderLogin(m==="code"?(quiet?"":"This access code was not recognized. Please check it and try again."):m==="many"?"Too many attempts from this network. Please wait an hour and try again.":"The review server could not be reached. Please check your connection and try again in a minute.")}}
+function realSignOut(){try{localStorage.removeItem(CODE_KEY)}catch(e){}REAL=null;S=fresh();render()}
+function realBoot(){let c=null;try{c=localStorage.getItem(CODE_KEY)}catch(e){}if(c)realSignIn(c,true);else render()}
+
+realBoot();
 
 </script>
 

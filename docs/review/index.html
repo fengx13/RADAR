@@ -862,7 +862,7 @@ function cardHtml(R){const ids=[];const conf=p=>p.pct!=null?`<span class="conf c
  if(L){const it=L.items.filter(x=>/Level of care|Now:/.test(x.txt)).slice(-1)[0]||L.items.slice(-1)[0];
   if(it&&!/not yet decided/i.test(plain(it.txt)))h+=`<h3>Level of care</h3><ul class="cardlist">${line(it,false)}</ul>`}
  const bItem=(s,re)=>s?s.items.find(x=>re.test(plain(x.txt))):null,bConf=it=>!it?"":it.pct!=null?`${Math.round(it.pct)}%`:it.lik!=null?`${Math.round(it.lik)}% likely`:it.rule?"fixed rule":"";
- const rk=riskOf(R),extra=[rk!=null?(/unlikely/i.test(String(R.badges[0]&&R.badges[0][0]))?`confidence ${Math.round(100-rk*100)}%`:`${Math.round(rk*100)}% likely`):"",(bConf(bItem(A,/^Shock/i))||(R.shockPct!=null?`${Math.round(R.badges[1]&&/^Shock:\s*no\b/i.test(String(R.badges[1][0]))?100-R.shockPct:R.shockPct)}%`:"")),bConf(L?(L.items.filter(x=>/Level of care|Now:/.test(x.txt)).slice(-1)[0]||null):null)];
+ const rk=riskOf(R),extra=[rk!=null?(/unlikely/i.test(String(R.badges[0]&&R.badges[0][0]))?`confidence ${Math.round(100-rk*100)}%`:`${Math.round(rk*100)}% likely`):"",(bConf(bItem(A,/^Shock/i))||(R.shockPct!=null?`${Math.round(R.badges[1]&&/^Shock:\s*no\b/i.test(String(R.badges[1][0]))?100-R.shockPct:R.shockPct)}%`:"")),bConf(L?(L.items.filter(x=>/Level of care|Now:/.test(x.txt)).slice(-1)[0]||null):null)].map((x,i)=>i&&/^\d+%$/.test(x)?`confidence ${x}`:x);
  const badges=R.badges.map((b,i)=>[b[0],b[1],extra[i]||""]).filter(([t])=>!/not yet decided/i.test(t));
  return `<div class="panel radar"><h3 style="margin-top:0">RADAR's card at ${TP[tp]}${R.prerun?" · run in advance":R.live?(CASE.real?"":" · live"):""}</h3><div>${badges.map(([t,f,x])=>`<span class="badge ${f?"fill":""}">${esc(hum(t))}${x?` <span style="font-weight:400">· ${esc(x)}</span>`:""}</span>`).join("")}</div>
 ${A&&A.items.some(it=>/raised from unlikely/.test(String(it.txt)))?`<p class="small" style="margin:2px 0 4px"><b>Why "${esc(((A.items.map(it=>String(it.txt).match(/Sepsis:\s*<b>([^<]+)<\/b>/)).find(Boolean))||[,"possible"])[1].replace(/ sepsis$/,""))}":</b> RADAR's assessment alone gave "unlikely"${A.items.some(it=>/Evidence of infection:\s*<b>no/.test(String(it.txt)))?" (no evidence of infection, so it asked no further questions)":""}; RADAR's risk model raised the category.</p>`:""}
@@ -982,7 +982,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-1 2026-12-06T23:47:29Z";
+const BUILD="real-1 2026-12-06T23:58:39Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Lightweight Agent 4 tests. Run with: python test_agent4.py"""
+"""Lightweight Agent 4 tests. Run with: python tests/test_agent4.py"""
 from __future__ import annotations
-from radar import paths
 
 import argparse
 import pathlib
@@ -9,7 +8,7 @@ import sys
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
-ROOT = paths.ROOT
+ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 from radar.agents.agent4_insufficiency import (  # noqa: E402
@@ -51,7 +50,10 @@ def base_payload():
         "agent2": {"workup_recommendation": {}},
         "workup_state": {"pending_workup": []},
         "agent3": {"treatment_recommendation": {}},
-        "treatment_state": {"ongoing_treatment": [], "treatment_response_flag": "stable"},
+        "treatment_state": {
+            "status": "valid", "ongoing_treatment": [], "treatment_response_flag": "stable",
+            **{c: {"status": "unavailable"} for c in ("antimicrobials", "fluids", "vasopressors", "respiratory_support")},
+        },
         "mock_llm_answers": {
             "D2": {"answer": "no", "key_reasons": [{"field": "agent1.tier", "detail": "ok"}], "unresolved_risks": [], "missing_information": [], "escalation_trigger": None, "blocking": []},
             "D3": {"answer": "no", "key_reasons": [{"field": "t1_state.vitals_trend", "detail": "ok"}], "unresolved_risks": [], "missing_information": [], "escalation_trigger": None, "blocking": []},
@@ -79,24 +81,7 @@ class TestAgent4Safety(unittest.TestCase):
         ids = [t["id"] for t in evaluate_icu_triggers(p)["triggers"]]
         self.assertIn("ICU3_niv_or_hfnc", ids)
 
-    def test_post_resuscitation_map_is_inactive_tier_b_candidate(self):
-        p = base_payload()
-        p["t1_state"]["resuscitation"]["initial_fluid_30ml_per_kg"] = {"completed": True, "completion_time": 2}
-        p["t1_state"]["post_resuscitation"]["vital_map_min"] = 60
-        p["t1_state"]["post_resuscitation"]["map_time"] = 3
-        result = evaluate_icu_triggers(p)
-        ids = [t["id"] for t in result["tier_b_candidates"]]
-        self.assertIn("ICU4_post_resuscitation_hypotension", ids)
-        self.assertFalse(result["icu"])
-
-    def test_post_resuscitation_lactate_is_inactive_tier_b_candidate(self):
-        p = base_payload()
-        p["t1_state"]["resuscitation"]["initial_fluid_30ml_per_kg"] = {"completed": True, "completion_time": 2}
-        p["t1_state"]["labs"]["lactate_initial"] = {"status": "resulted", "value": 4.0, "sample_time": 3, "result_time": 3.5}
-        result = evaluate_icu_triggers(p)
-        ids = [t["id"] for t in result["tier_b_candidates"]]
-        self.assertIn("ICU5_post_resuscitation_lactate", ids)
-        self.assertFalse(result["icu"])
+    # ICU4/ICU5 (post-resuscitation MAP / lactate Tier B) removed 2026-10-21; ICU8 covers MAP<65 with lactate>=4.
 
     def test_hypoxemia_despite_oxygen_is_inactive_tier_b_candidate(self):
         p = base_payload()
@@ -122,7 +107,6 @@ class TestAgent4Safety(unittest.TestCase):
         p["t1_state"]["labs"]["lactate_initial"] = {"status": "resulted", "value": 4.5, "sample_time": 3, "result_time": 3.5}
         result = evaluate_icu_triggers(p)
         self.assertFalse(result["icu"])
-        self.assertIn("t1_state.resuscitation.initial_fluid_30ml_per_kg.completed", result["tier_b_missing_fields"])
 
     def test_missing_oxygen_documented_does_not_trigger_hypoxemia_icu(self):
         p = base_payload()
@@ -145,7 +129,7 @@ class TestAgent4Insufficiency(unittest.TestCase):
 
     def test_pending_counterfactual_not_decisive_fails(self):
         p = base_payload()
-        reply = {"answer": "insufficient_evidence", "blocking": [{"field": "t1_state.labs.culture_result", "counterfactual": {"if_a": {"condition": "positive", "disposition": "discharge"}, "if_b": {"condition": "negative", "disposition": "discharge"}}}]}
+        reply = {"answer": "insufficient_evidence", "blocking": [{"field": "t1_state.labs.lactate_repeat", "counterfactual": {"if_a": {"condition": "positive", "disposition": "discharge"}, "if_b": {"condition": "negative", "disposition": "discharge"}}}]}
         ok, failures = validate_insufficiency(reply, GRAPH["nodes"]["D3"], strip_sensitive(p))
         self.assertFalse(ok)
         self.assertTrue(any("V4c_counterfactual_not_decisive" in f for f in failures))

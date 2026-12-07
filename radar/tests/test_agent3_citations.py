@@ -1,6 +1,5 @@
 """Synthetic citation-contract regressions; no patient data or model calls."""
 from __future__ import annotations
-from radar import paths
 
 import copy
 import hashlib
@@ -12,6 +11,7 @@ from unittest.mock import patch
 from radar.agents import run_agent3 as a3
 from radar.agents.agent3_citations import bind_evidence_quotes, citation_fragments
 from radar.common.policy_integrity import ROOT, check_snapshot, restore_interface_changes
+from radar.common import paths
 
 
 def node(name="TX3"):
@@ -22,7 +22,7 @@ def reply(sid="stmt_011", ref="statement", quote=None, answer="hold"):
     return {"answer": answer, "supporting_evidence": [{
         "patient_finding": "Synthetic current observation, not a real patient",
         "statement_id": sid, "quote_ref": ref, "quote": quote, "implication": "Synthetic reasoning"}],
-        "opposing_evidence": [], "missing_information": ["synthetic unknown"], "confidence": "low"}
+        "opposing_evidence": [], "missing_information": ["synthetic unknown"], "confidence_pct": 30}
 
 
 class CitationBindingTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class CitationBindingTests(unittest.TestCase):
         self.assertEqual(before, raw)
         self.assertEqual(statements, a3.STMTS)
         self.assertEqual(graph, a3.GRAPH)
-        for field in ("answer", "missing_information", "confidence"):
+        for field in ("answer", "missing_information", "confidence_pct"):
             self.assertEqual(raw[field], bound[field])
         for field in ("patient_finding", "implication", "statement_id", "quote_ref"):
             self.assertEqual(raw["supporting_evidence"][0][field], bound["supporting_evidence"][0][field])
@@ -194,12 +194,12 @@ class FrozenPolicyTests(unittest.TestCase):
         self.assertEqual([], check_snapshot()["mismatches"])
 
     def test_lookup_does_not_allow_validator_tampering_in_policy_snapshot(self):
-        path = "radar/agents/run_agent3.py"
+        path = "agents/run_agent3.py"
         source = (ROOT / path).read_text(encoding="utf-8")
         changed = source.replace("if answer not in node[\"allowed_answers\"]:", "if False:", 1)
         self.assertNotEqual(source, changed)
         restored = restore_interface_changes(path, changed)
-        expected = json.loads((paths.KNOWLEDGE / "policy_snapshot.json").read_text())["files"][path]
+        expected = json.loads((paths.KNOWLEDGE / "policy_snapshot.json").read_text(encoding="utf-8"))["files"][path]
         candidates = [] if restored is None else [restored.encode(), restored.replace("\n", "\r\n").encode()]
         self.assertFalse(any(hashlib.sha256(c).hexdigest() == expected for c in candidates))
 

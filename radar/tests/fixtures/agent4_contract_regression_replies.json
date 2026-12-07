@@ -1,8 +1,8 @@
 {
   "fixture_type": "captured_synthetic_model_output_regression",
   "clinical_validation": false,
-  "source_run": "04_Data/api_pilot_runs/1766b7ff9c498ba85eb79ca90d946dce704ddbf67cf695fc48726ad409acda98.json",
-  "source_case_fixture": "radar/tests/fixtures/agent4_branch_pilot_synthetic_cases.json",
+  "source_run": "RADAR_output/api_pilot_runs/1766b7ff9c498ba85eb79ca90d946dce704ddbf67cf695fc48726ad409acda98.json",
+  "source_case_fixture": "tests/fixtures/agent4_branch_pilot_synthetic_cases.json",
   "case_id": "A4_BRANCH_02",
   "node": "D2",
   "model": "gpt-4.1-mini-2025-04-14",

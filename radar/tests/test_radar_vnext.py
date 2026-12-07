@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Offline tests for the RADAR vNext orchestration and evaluation interfaces."""
 from __future__ import annotations
-from radar import paths
 
 import argparse
 import copy
@@ -11,9 +10,10 @@ import pathlib
 import sys
 import unittest
 from types import SimpleNamespace
+from radar.common import paths
 
 HERE = pathlib.Path(__file__).resolve().parent
-ROOT = paths.ROOT
+ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 from radar.agents import run_agent1  # noqa: E402
@@ -98,6 +98,7 @@ def t0_payload(unresolved=True) -> dict:
                 "unresolved_risks": [],
                 "missing_information": [],
                 "escalation_trigger": None,
+                "confidence_pct": 70,
             },
             "D4_T0": {
                 "answer": "discharge",
@@ -105,6 +106,7 @@ def t0_payload(unresolved=True) -> dict:
                 "unresolved_risks": [],
                 "missing_information": [],
                 "escalation_trigger": "Return for worsening symptoms.",
+                "confidence_pct": 70,
             },
         },
     }
@@ -220,7 +222,7 @@ class TestAgent4AtT0(unittest.TestCase):
         }
         safety = run_agent4_t0.evaluate_t0_icu_triggers(payload)
         self.assertFalse(safety["icu"])
-        self.assertEqual(len(safety["tier_b_inactive_at_t0"]), 3)
+        self.assertEqual(len(safety["tier_b_inactive_at_t0"]), 1)  # only ICU6 since 2026-10-21
 
     def test_visible_prearrival_support_can_trigger_icu(self):
         payload = t0_payload()
@@ -310,14 +312,17 @@ class TestCheckpointReplay(unittest.TestCase):
 
 class TestAgent3Rename(unittest.TestCase):
     def test_graph_uses_treatment_node_ids(self):
-        self.assertEqual(list(run_agent3.GRAPH["nodes"]), ["TX1", "TX2", "TX3", "TX4"])
+        self.assertEqual(list(run_agent3.GRAPH["nodes"]),
+                         ["TX1", "TX2", "TX3", "TX4", "TX5", "TX6", "TX7", "TX8", "TX9", "TX10"])  # PY-199
 
     def test_four_clinical_decisions_are_preserved(self):
         case = json.loads((paths.DATA / "agent3_synthetic_cases.json").read_text(encoding="utf-8"))[0]
         result = run_agent3.run_case(case, None, DRY_ARGS)
-        self.assertEqual([step["node"] for step in result["trace"]], ["TX1", "TX2", "TX3", "TX4"])
+        self.assertEqual([step["node"] for step in result["trace"]][:4], ["TX1", "TX2", "TX3", "TX4"])
         plan = result["result"]["treatment_plan"]
-        self.assertEqual(set(plan), {"antimicrobial_timing", "fluids", "vasopressors", "map_target"})
+        self.assertEqual(set(plan), {"antimicrobial_timing", "fluids", "vasopressors", "map_target",
+                                     "antimicrobial_coverage", "fluid_type", "vasopressor_agent",
+                                     "corticosteroids", "source_control", "repeat_lactate"})  # PY-199
 
 
 class TestObservationSemantics(unittest.TestCase):
@@ -450,12 +455,6 @@ class TestInsufficiencyEvaluation(unittest.TestCase):
 
 
 class TestPipelineModes(unittest.TestCase):
-    def test_sequential_is_default_mode(self):
-        self.assertEqual(run_pipeline.create_parser().parse_args([]).pipeline_mode, "sequential")
-
-    def test_legacy_single_t1_entrypoint_is_retained(self):
-        self.assertTrue(callable(run_pipeline.legacy_run_longitudinal_case))
-
     def test_full_replay_records_all_triggered_checkpoints(self):
         case = run_pipeline.load_cases(paths.DATA / "checkpoint_replay_fixture.json")[0]
         result = run_pipeline.run_longitudinal_case(

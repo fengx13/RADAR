@@ -54,7 +54,7 @@ def validate_longitudinal_cases(cases):
             raise ValueError(
                 f"{case_id}: sequential mode requires t0_state and longitudinal observations; "
                 "a cohort input or T1/T_SOFA snapshot is not a longitudinal case. "
-                "Supply the longitudinal_checkpoint_contract or explicitly select legacy_cohort_two_time."
+                "Supply the longitudinal_checkpoint_contract."
             )
         if "checkpoint_state" in case["t0_state"] or "available_checkpoints" in case["t0_state"]:
             raise ValueError(f"{case_id}: a later checkpoint snapshot must not be used as t0_state")

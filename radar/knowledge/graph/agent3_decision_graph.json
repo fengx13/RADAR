@@ -1,6 +1,6 @@
 {
   "agent": "agent3_treatment",
-  "version": "0.2",
+  "version": "0.3",
 
   "decision_time": "reassessment checkpoint — after new ordered investigation result information becomes available",
 
@@ -14,6 +14,7 @@
     "Agent 3 provides initial treatment recommendations at processed reassessment checkpoints.",
     "Agent 3 uses a sequential accumulation graph rather than a mutually exclusive branching graph.",
     "Treatment decisions are evaluated in the order antimicrobial timing, fluids, vasopressors, and MAP target.",
+    "PY-199: conditional nodes TX5-TX10 follow (antimicrobial coverage, crystalloid type, vasopressor agent, corticosteroids, source control, serial lactate). A node is asked only when its ask_when condition holds; otherwise code records not_asked and moves to skip_to.",
     "Each node has a closed answer set.",
     "The model may use only patient information available by the current checkpoint cutoff.",
     "Guideline scopes are frozen offline and injected verbatim at runtime.",
@@ -49,12 +50,32 @@
         "stmt_017",
         "stmt_018",
         "stmt_019",
-        "stmt_020"
+        "stmt_020",
+        "nice_ng253_1_8_3",
+        "ats_cap2019::Question_5",
+        "ats_cap2026::Question_2.3",
+        "ats_cap2026::Question_2.4"
       ],
 
-      "scope_source": "SSC 2026 antimicrobial timing block; stmt_019 retained as contextual support for infectious-versus-noninfectious reassessment",
+      "scope_source": "SSC 2026 antimicrobial timing block; stmt_019 retained as contextual support for infectious-versus-noninfectious reassessment; further non-SSC statements (sources in scope_provenance) added 2026-10-21 (PY-150)",
 
       "scope_provenance": {
+        "nice_ng253_1_8_3": [
+          "NICE NG253 suspected sepsis",
+          "Give people aged 16 or over who are at high risk of severe illness or death from sepsis broad-spectrum intravenous antibiotic treatment,"
+        ],
+        "ats_cap2019::Question_5": [
+          "ATS/IDSA CAP 2019",
+          "We recommend that empiric antibiotic therapy should be initiated in adults with clinically suspected and radiographically confirmed CAP"
+        ],
+        "ats_cap2026::Question_2.3": [
+          "ATS CAP 2026",
+          "For adult inpatients with clinical and imaging evidence of nonsevere CAP who have a positive test result for a respiratory virus, we"
+        ],
+        "ats_cap2026::Question_2.4": [
+          "ATS CAP 2026",
+          "For adult inpatients with clinical and imaging evidence of severe CAP who have a positive test result for a respiratory virus, we suggest"
+        ],
         "stmt_016": [
           "possible, probable, or definite septic shock",
           "antimicrobials immediately",
@@ -137,12 +158,27 @@
         "stmt_045",
         "stmt_046",
         "stmt_047",
-        "stmt_049"
+        "stmt_049",
+        "kdigo_aki_3_1_1",
+        "nice_ng253_1_8_4",
+        "nice_ng253_1_8_21"
       ],
 
-      "scope_source": "SSC 2026 initial fluid-resuscitation scope",
+      "scope_source": "SSC 2026 initial fluid-resuscitation scope; KDIGO 2012 AKI 3.1.1 added 2026-10-21; further non-SSC statements (sources in scope_provenance) added 2026-10-21 (PY-150)",
 
       "scope_provenance": {
+        "nice_ng253_1_8_4": [
+          "NICE NG253 suspected sepsis",
+          "Give an intravenous fluid bolus without delay (within 1 hour of identifying that they are at high risk) to people aged 16 or over with a"
+        ],
+        "nice_ng253_1_8_21": [
+          "NICE NG253 suspected sepsis",
+          "Consider giving intravenous fluids, after clinical assessment, to people aged 16 or over with a medium risk of severe illness or death from"
+        ],
+        "kdigo_aki_3_1_1": [
+          "KDIGO 2012 AKI",
+          "isotonic crystalloids rather than colloids for volume expansion in patients with or at risk for AKI"
+        ],
         "stmt_010": [
           "sepsis-induced hypoperfusion or septic shock",
           "at least 30 mL/kg IV crystalloid in first 3 hours"
@@ -217,12 +253,32 @@
         "stmt_011",
         "stmt_012",
         "stmt_053",
-        "stmt_055"
+        "stmt_055",
+        "kdigo_aki_3_1_2",
+        "kdigo_aki_3_5_1",
+        "nice_ng253_1_8_11",
+        "nice_ng253_1_8_13"
       ],
 
-      "scope_source": "SSC 2026 initial vasopressor scope",
+      "scope_source": "SSC 2026 initial vasopressor scope; KDIGO 2012 AKI 3.1.2 and 3.5.1 added 2026-10-21; further non-SSC statements (sources in scope_provenance) added 2026-10-21 (PY-150)",
 
       "scope_provenance": {
+        "nice_ng253_1_8_11": [
+          "NICE NG253 suspected sepsis",
+          "Discuss with the critical care team or, if not available, with the senior clinical decision maker: • whether vasopressors should be given"
+        ],
+        "nice_ng253_1_8_13": [
+          "NICE NG253 suspected sepsis",
+          "If starting vasopressors peripherally: • follow local policies on choice of vasopressor, dose, concentration, and monitoring • ensure the"
+        ],
+        "kdigo_aki_3_1_2": [
+          "KDIGO 2012 AKI",
+          "vasopressors with fluids in vasomotor shock with, or at risk for, AKI"
+        ],
+        "kdigo_aki_3_5_1": [
+          "KDIGO 2012 AKI",
+          "no low-dose dopamine to prevent or treat AKI"
+        ],
         "stmt_011": [
           "vasopressor support if hypotension persists following initial crystalloid resuscitation"
         ],
@@ -272,9 +328,9 @@
       ],
 
       "transitions": {
-        "target_65": "TREATMENT_COMPLETE",
-        "target_60_65": "TREATMENT_COMPLETE",
-        "not_applicable": "TREATMENT_COMPLETE"
+        "target_65": "TX5",
+        "target_60_65": "TX5",
+        "not_applicable": "TX5"
       },
 
       "scope": [
@@ -319,13 +375,447 @@
         "For adults with septic shock age 65 years or older, use target_60_65.",
         "Do not invent higher MAP targets outside the closed set."
       ]
+    },
+
+    "TX5": {
+      "title": "Empirical antimicrobial coverage",
+
+      "question": "Antimicrobials are recommended at this checkpoint. Based on the current checkpoint patient state and supplied guideline evidence, should the empirical regimen cover multidrug-resistant (MDR) pathogens and/or anaerobes?",
+
+      "allowed_answers": [
+        "mdr_and_anaerobes",
+        "mdr_only",
+        "anaerobes_only",
+        "neither",
+        "indeterminate"
+      ],
+
+      "transitions": {
+        "mdr_and_anaerobes": "TX6",
+        "mdr_only": "TX6",
+        "anaerobes_only": "TX6",
+        "neither": "TX6",
+        "indeterminate": "TX6"
+      },
+
+      "ask_when": "tx1_recommends_antimicrobials",
+
+      "skip_to": "TX6",
+
+      "plan_field": "antimicrobial_coverage",
+
+      "scope": [
+        "stmt_025",
+        "stmt_026",
+        "stmt_027",
+        "stmt_028",
+        "stmt_029",
+        "ats_cap2019::Question_11.2",
+        "ats_cap2019::Question_10"
+      ],
+
+      "scope_source": "Added 2026-10-27 (PY-199, approved by Yana); conditional node; clinician sign-off pending",
+
+      "scope_provenance": {
+        "stmt_025": [
+          "auto_parsed",
+          "For adults with sepsis or septic shock at high risk of infection with a specific multidrug resistant (MDR) pathogen, we “suggest” using empi"
+        ],
+        "stmt_026": [
+          "auto_parsed",
+          "For adults with sepsis or septic shock at low risk of infection with a specific MDR pathogen, we “suggest against” using empirical antimicro"
+        ],
+        "stmt_027": [
+          "auto_parsed",
+          "For adults with sepsis or septic shock, we “suggest against” using empirical antifungal therapy."
+        ],
+        "stmt_028": [
+          "auto_parsed",
+          "For adults with sepsis or septic shock without risk factors for anaerobic infection, we “suggest” using an empiric antibiotic regimen withou"
+        ],
+        "stmt_029": [
+          "manual_from_page_image+verified",
+          "For adults with sepsis or septic shock with specific risk factors for anaerobic infection, we “suggest” using an empiric antibiotic regimen "
+        ],
+        "ats_cap2019::Question_11.2": [
+          "ATS/IDSA CAP 2019, Question 11.2",
+          "We recommend clinicians only cover empirically for MRSA or P. aeruginosa in adults with CAP if locally validated risk factors for either pat"
+        ],
+        "ats_cap2019::Question_10": [
+          "ATS/IDSA CAP 2019, Question 10",
+          "We suggest not routinely adding anaerobic coverage for suspected aspiration pneumonia unless lung abscess or empyema is suspected"
+        ]
+      },
+
+      "decision_mapping": {
+        "mdr_and_anaerobes": {
+          "mdr_coverage": true,
+          "anaerobic_coverage": true,
+          "empiric_antifungal": false
+        },
+
+        "mdr_only": {
+          "mdr_coverage": true,
+          "anaerobic_coverage": false,
+          "empiric_antifungal": false
+        },
+
+        "anaerobes_only": {
+          "mdr_coverage": false,
+          "anaerobic_coverage": true,
+          "empiric_antifungal": false
+        },
+
+        "neither": {
+          "mdr_coverage": false,
+          "anaerobic_coverage": false,
+          "empiric_antifungal": false
+        },
+
+        "indeterminate": {
+          "mdr_coverage": null,
+          "anaerobic_coverage": null,
+          "empiric_antifungal": false
+        }
+      },
+
+      "rules": [
+        "Use only information available by the current checkpoint cutoff.",
+        "MDR coverage only when the patient is at high risk of infection with a specific MDR pathogen; not when that risk is low.",
+        "Anaerobic coverage only when there are specific risk factors for anaerobic infection.",
+        "Empirical antifungal therapy is not recommended; it is not part of the answer.",
+        "Do not name specific drugs or doses.",
+        "If MDR or anaerobic risk cannot be judged from the available information, return indeterminate."
+      ]
+    },
+
+    "TX6": {
+      "title": "Type of crystalloid",
+
+      "question": "IV crystalloid resuscitation is recommended at this checkpoint. Based on the current checkpoint patient state and supplied guideline evidence, which crystalloid should be used?",
+
+      "allowed_answers": [
+        "balanced_crystalloid",
+        "saline",
+        "indeterminate"
+      ],
+
+      "transitions": {
+        "balanced_crystalloid": "TX7",
+        "saline": "TX7",
+        "indeterminate": "TX7"
+      },
+
+      "ask_when": "tx2_gives_fluids",
+
+      "skip_to": "TX7",
+
+      "plan_field": "fluid_type",
+
+      "scope": [
+        "stmt_044",
+        "stmt_045"
+      ],
+
+      "scope_source": "Added 2026-10-27 (PY-199, approved by Yana); conditional node; clinician sign-off pending",
+
+      "scope_provenance": {
+        "stmt_044": [
+          "auto_parsed",
+          "For adults with sepsis or septic shock undergoing initial resuscitation, we “suggest” using balanced crystalloids over 0.9% saline."
+        ],
+        "stmt_045": [
+          "auto_parsed",
+          "For adults with sepsis or septic shock, we “suggest” using crystalloids alone over crystalloids with supplemental albumin for fluid resuscit"
+        ]
+      },
+
+      "decision_mapping": {
+        "balanced_crystalloid": {
+          "fluid": "balanced_crystalloid",
+          "albumin": false
+        },
+
+        "saline": {
+          "fluid": "0.9%_saline",
+          "albumin": false
+        },
+
+        "indeterminate": {
+          "fluid": null,
+          "albumin": false
+        }
+      },
+
+      "rules": [
+        "Use only information available by the current checkpoint cutoff.",
+        "Balanced crystalloids are suggested over 0.9% saline for initial resuscitation; choose saline only when the patient state gives a specific reason.",
+        "Supplemental albumin is not recommended for initial resuscitation; it is not part of the answer.",
+        "Do not change the volume decided in TX2.",
+        "If the choice cannot be judged, return indeterminate."
+      ]
+    },
+
+    "TX7": {
+      "title": "Vasopressor agent",
+
+      "question": "A vasopressor is recommended at this checkpoint. Based on the current checkpoint patient state and supplied guideline evidence, which vasopressor regimen should be used?",
+
+      "allowed_answers": [
+        "norepinephrine",
+        "norepinephrine_plus_vasopressin",
+        "indeterminate"
+      ],
+
+      "transitions": {
+        "norepinephrine": "TX8",
+        "norepinephrine_plus_vasopressin": "TX8",
+        "indeterminate": "TX8"
+      },
+
+      "ask_when": "tx3_starts_vasopressor",
+
+      "skip_to": "TX8",
+
+      "plan_field": "vasopressor_agent",
+
+      "scope": [
+        "stmt_053",
+        "stmt_055",
+        "stmt_056"
+      ],
+
+      "scope_source": "Added 2026-10-27 (PY-199, approved by Yana); conditional node; clinician sign-off pending",
+
+      "scope_provenance": {
+        "stmt_053": [
+          "auto_parsed+verified",
+          "For adults with septic shock, we “recommend” using norepinephrine as the first-line agent over dopamine, epinephrine, or selepressin."
+        ],
+        "stmt_055": [
+          "auto_parsed+verified",
+          "For adults with septic shock, we “suggest” using norepinephrine as the first-line agent over vasopressin or angiotensin II."
+        ],
+        "stmt_056": [
+          "auto_parsed",
+          "For adults with septic shock on escalating doses of norepinephrine, we “suggest” adding vasopressin."
+        ]
+      },
+
+      "decision_mapping": {
+        "norepinephrine": {
+          "agent": "norepinephrine",
+          "add_vasopressin": false
+        },
+
+        "norepinephrine_plus_vasopressin": {
+          "agent": "norepinephrine",
+          "add_vasopressin": true
+        },
+
+        "indeterminate": {
+          "agent": null,
+          "add_vasopressin": null
+        }
+      },
+
+      "rules": [
+        "Use only information available by the current checkpoint cutoff.",
+        "Norepinephrine is the first-line agent.",
+        "Add vasopressin only when the patient is already on escalating doses of norepinephrine.",
+        "Do not choose dopamine, epinephrine, angiotensin II or other agents; they are outside this node.",
+        "If the regimen cannot be judged, return indeterminate."
+      ]
+    },
+
+    "TX8": {
+      "title": "Corticosteroids in septic shock",
+
+      "question": "A vasopressor is recommended at this checkpoint. Based on the current checkpoint patient state and supplied guideline evidence, should IV corticosteroids be given for septic shock?",
+
+      "allowed_answers": [
+        "give",
+        "withhold"
+      ],
+
+      "transitions": {
+        "give": "TX9",
+        "withhold": "TX9"
+      },
+
+      "ask_when": "tx3_starts_vasopressor",
+
+      "skip_to": "TX9",
+
+      "plan_field": "corticosteroids",
+
+      "scope": [
+        "stmt_079",
+        "sccm_steroids2024::Recommendation_1A",
+        "sccm_steroids2024::Recommendation_1B"
+      ],
+
+      "scope_source": "Added 2026-10-27 (PY-199, approved by Yana); conditional node; clinician sign-off pending",
+
+      "scope_provenance": {
+        "stmt_079": [
+          "auto_parsed",
+          "For adults with septic shock, we “suggest” using IV corticosteroids."
+        ],
+        "sccm_steroids2024::Recommendation_1A": [
+          "SCCM corticosteroid guidelines focused update 2024, Recommendation 1A",
+          "We “suggest” administering corticosteroids to adult patients with septic shock."
+        ],
+        "sccm_steroids2024::Recommendation_1B": [
+          "SCCM corticosteroid guidelines focused update 2024, Recommendation 1B",
+          "We “recommend against” administration of high dose/short duration corticosteroids (> 400 mg/d hydrocortisone equivalent for < 3 d) for adult"
+        ]
+      },
+
+      "decision_mapping": {
+        "give": {
+          "give_corticosteroids": true
+        },
+
+        "withhold": {
+          "give_corticosteroids": false
+        }
+      },
+
+      "rules": [
+        "Use only information available by the current checkpoint cutoff.",
+        "Return give only for septic shock (vasopressor-requiring hypotension attributed to infection).",
+        "Do not recommend high-dose, short-course corticosteroids.",
+        "Do not name a specific drug, dose or duration.",
+        "Return withhold when septic shock is not established at this checkpoint."
+      ]
+    },
+
+    "TX9": {
+      "title": "Source control",
+
+      "question": "Infection is suspected at this checkpoint. Based on the current checkpoint patient state and supplied guideline evidence, is there a specific anatomical source of infection that needs source control within 6 hours?",
+
+      "allowed_answers": [
+        "needed",
+        "not_needed",
+        "indeterminate"
+      ],
+
+      "transitions": {
+        "needed": "TX10",
+        "not_needed": "TX10",
+        "indeterminate": "TX10"
+      },
+
+      "ask_when": "r1_infection_yes",
+
+      "skip_to": "TX10",
+
+      "plan_field": "source_control",
+
+      "scope": [
+        "stmt_023",
+        "stmt_024",
+        "nice_ng253_1_11_4"
+      ],
+
+      "scope_source": "Added 2026-10-27 (PY-199, approved by Yana); conditional node; clinician sign-off pending",
+
+      "scope_provenance": {
+        "stmt_023": [
+          "auto_parsed",
+          "Adults with sepsis or septic shock should be rapidly evaluated for specific anatomical diagnoses or sources of infection that require emerge"
+        ],
+        "stmt_024": [
+          "auto_parsed",
+          "For adults with sepsis or septic shock and a specific anatomical diagnosis or source of infection that requires source control, we “suggest”"
+        ],
+        "nice_ng253_1_11_4": [
+          "NICE NG253 suspected sepsis, recommendation 1.11.4",
+          "Involve the relevant surgical team early on if surgical or radiological intervention is suitable for the source of infection. The surgical t"
+        ]
+      },
+
+      "decision_mapping": {
+        "needed": {
+          "source_control_within_6h": true
+        },
+
+        "not_needed": {
+          "source_control_within_6h": false
+        },
+
+        "indeterminate": {
+          "source_control_within_6h": null
+        }
+      },
+
+      "rules": [
+        "Use only information available by the current checkpoint cutoff.",
+        "Return needed only when the available information identifies a specific anatomical source that requires a procedure or drainage.",
+        "Do not name a specific procedure.",
+        "Return not_needed when no such source is identified.",
+        "If a source is suspected but not yet localised, return indeterminate."
+      ]
+    },
+
+    "TX10": {
+      "title": "Serial lactate",
+
+      "question": "Lactate was elevated or shock is a concern at this checkpoint. Based on the current checkpoint patient state and supplied guideline evidence, should a repeat lactate measurement be used to guide resuscitation?",
+
+      "allowed_answers": [
+        "recommend",
+        "not_needed"
+      ],
+
+      "transitions": {
+        "recommend": "TREATMENT_COMPLETE",
+        "not_needed": "TREATMENT_COMPLETE"
+      },
+
+      "ask_when": "lactate_elevated_or_shock",
+
+      "skip_to": "TREATMENT_COMPLETE",
+
+      "plan_field": "repeat_lactate",
+
+      "scope": [
+        "stmt_051"
+      ],
+
+      "scope_source": "Added 2026-10-27 (PY-199, approved by Yana); conditional node; clinician sign-off pending",
+
+      "scope_provenance": {
+        "stmt_051": [
+          "auto_parsed",
+          "For adults with sepsis and elevated lactate or septic shock, we “suggest” using serial lactate measurements to guide resuscitation."
+        ]
+      },
+
+      "decision_mapping": {
+        "recommend": {
+          "repeat_lactate": true
+        },
+
+        "not_needed": {
+          "repeat_lactate": false
+        }
+      },
+
+      "rules": [
+        "Use only information available by the current checkpoint cutoff.",
+        "Return recommend when the initial lactate was elevated or septic shock is a concern and resuscitation is ongoing or planned.",
+        "Return not_needed when a repeat lactate has already resulted at this checkpoint or resuscitation is not being guided."
+      ]
     }
   },
 
   "terminals": {
     "TREATMENT_COMPLETE": {
       "status": "complete",
-      "description": "All four Agent 3 initial-treatment decisions have been evaluated and accumulated into the final treatment plan."
+      "description": "All Agent 3 treatment decisions (TX1-TX4 always, TX5-TX10 when their condition holds) have been evaluated and accumulated into the final treatment plan."
     },
 
     "ABSTAIN": {
@@ -426,10 +916,16 @@
       "TX1",
       "TX2",
       "TX3",
-      "TX4"
+      "TX4",
+      "TX5",
+      "TX6",
+      "TX7",
+      "TX8",
+      "TX9",
+      "TX10"
     ],
 
-    "completion_condition": "TX1, TX2, TX3, and TX4 have each produced a valid response."
+    "completion_condition": "TX1, TX2, TX3, and TX4 have each produced a valid response; TX5-TX10 have each produced a valid response or were not asked."
   },
 
   "abstention": {

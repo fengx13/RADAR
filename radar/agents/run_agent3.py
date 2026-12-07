@@ -7,6 +7,8 @@ Workflow:
     -> TX2 fluids
     -> TX3 vasopressors
     -> TX4 MAP target
+    -> TX5-TX10 conditional (PY-199): coverage, crystalloid type, vasopressor agent,
+       corticosteroids, source control, serial lactate
     -> TREATMENT_COMPLETE
 
 Engineering pattern:
@@ -18,13 +20,12 @@ Engineering pattern:
   6. accumulate node decisions into one treatment plan
 
 Dry run:
-    python radar/agents/run_agent3.py \
+    python agents/run_agent3.py \
         --infile agent3_synthetic_cases.json \
         --dry-run
 """
 
 from __future__ import annotations
-from radar import paths
 
 import argparse
 import json
@@ -34,11 +35,17 @@ import re
 import sys
 import time
 
+from radar.common import output_brevity
+from radar.common.prompt_view import prompt_view
 from radar.common import parallel
 from radar.common import model_usage
 
 from radar.common.integration_schema import strip_inference_forbidden
 from radar.agents.agent3_citations import CITATION_CONTRACT, bind_evidence_quotes, citation_reference_contract
+from radar.common import paths
+from radar.common.guideline_library import extra_statements
+from radar.common.confidence import check_and_label
+from radar.common import minimum_evidence
 
 
 # ---------------------------------------------------------------------
@@ -60,6 +67,8 @@ STMTS = {
         STATEMENTS_PATH.read_text(encoding="utf-8")
     )
 }
+# Non-SSC guidelines (KDIGO 2012 AKI, ...), see common/guideline_library.py.
+STMTS.update(extra_statements())
 
 
 # ---------------------------------------------------------------------
@@ -130,9 +139,10 @@ Return ONE JSON object and nothing else:
     }
   ],
   "missing_information": ["..."],
-  "confidence": "low" | "moderate" | "high"
+  "confidence_pct": <integer 0-100: your probability that an expert clinician reviewing the same information would judge this answer correct>
 }
 """.strip()
+SYSTEM += output_brevity.RULE  # PY-181
 
 
 # ---------------------------------------------------------------------
@@ -155,6 +165,9 @@ def materials(node):
 
         if s.get("certainty"):
             head += f", {s['certainty']} certainty"
+
+        if s.get("source"):
+            head += f" — {s['source']}"
 
         head += ")"
 
@@ -209,9 +222,9 @@ def user_prompt(node, case, materials_text):
         + "=" * 60
         + "\n"
         + json.dumps(
-            patient_input(case),
+            prompt_view(patient_input(case)),  # PY-186: no bookkeeping metadata
             ensure_ascii=False,
-            indent=1,
+            separators=(",", ":"),  # PY-185: compact
         )
         + "\n\n"
 
@@ -278,16 +291,7 @@ def validate(reply, node, materials_text):
                 f"schema_missing_field:{field}"
             )
 
-    if reply.get("confidence") not in {
-        "low",
-        "moderate",
-        "high",
-    }:
-
-        failures.append(
-            f"schema_invalid_confidence:"
-            f"{reply.get('confidence')!r}"
-        )
+    failures += check_and_label(reply)
 
     scope = set(
         node["scope"]
@@ -549,6 +553,16 @@ DRY_RUN_BASIS = {
         "target_60_65": "stmt_014",
         "not_applicable": None,
     },
+
+    # PY-199 conditional nodes
+    "TX5": {"mdr_and_anaerobes": ["stmt_025", "stmt_029"], "mdr_only": "stmt_025",
+            "anaerobes_only": "stmt_029", "neither": ["stmt_026", "stmt_028"], "indeterminate": None},
+    "TX6": {"balanced_crystalloid": "stmt_044", "saline": None, "indeterminate": None},
+    "TX7": {"norepinephrine": "stmt_053", "norepinephrine_plus_vasopressin": ["stmt_053", "stmt_056"],
+            "indeterminate": None},
+    "TX8": {"give": "stmt_079", "withhold": None},
+    "TX9": {"needed": "stmt_024", "not_needed": None, "indeterminate": None},
+    "TX10": {"recommend": "stmt_051", "not_needed": None},
 }
 def stub(node, case):
     """
@@ -644,7 +658,7 @@ def stub(node, case):
 
         "missing_information": [],
 
-        "confidence": "low",
+        "confidence_pct": 50,
     }
 
     return json.dumps(
@@ -664,6 +678,13 @@ def empty_plan():
         "fluids": None,
         "vasopressors": None,
         "map_target": None,
+        # PY-199: conditional nodes TX5-TX10 ("not_asked" when their condition does not hold)
+        "antimicrobial_coverage": None,
+        "fluid_type": None,
+        "vasopressor_agent": None,
+        "corticosteroids": None,
+        "source_control": None,
+        "repeat_lactate": None,
     }
 
 
@@ -753,10 +774,257 @@ def accumulate(
             **mapping,
         }
 
+    elif node.get("plan_field"):   # PY-199: TX5-TX10
+
+        plan[node["plan_field"]] = {
+            "decision": answer,
+            "node": node_id,
+            "basis": basis,
+            **mapping,
+        }
+
+
+def node_condition(node, plan, case):
+    """PY-199: TX5-TX10 are asked only when their graph condition (ask_when) holds; decided in code from the
+    plan so far and the checkpoint input. Returns (asked, reason_if_not_asked)."""
+    when = node.get("ask_when")
+    if when is None:
+        return True, None
+    inp = case.get("input") or {}
+    a1 = inp.get("agent1_result") or {}
+
+    def decision(field):
+        return (plan.get(field) or {}).get("decision")
+
+    if when == "tx1_recommends_antimicrobials":
+        asked = decision("antimicrobial_timing") in ("within_1h", "within_3h")
+    elif when == "tx2_gives_fluids":
+        asked = decision("fluids") == "give"
+    elif when == "tx3_starts_vasopressor":
+        asked = decision("vasopressors") == "start"
+    elif when == "r1_infection_yes":
+        asked = inp.get("agent1_infection_evidence") == "yes"
+    elif when == "lactate_elevated_or_shock":
+        lactate = ((inp.get("checkpoint_state") or {}).get("labs") or {}).get("lactate_initial") or {}
+        try:
+            high = lactate.get("status") == "resulted" and float(lactate.get("value")) > 2
+        except (TypeError, ValueError):
+            high = False
+        asked = high or a1.get("shock_concern") not in (False, None, "no")
+    else:
+        raise ValueError(f"unknown ask_when condition: {when!r}")
+    return asked, None if asked else f"condition {when} not met"
+
 
 # ---------------------------------------------------------------------
 # graph walk
 # ---------------------------------------------------------------------
+
+def _tx1_reply(answer, sid, finding, implication, decided_by, missing=None, review=False):
+    reply = {
+        "answer": answer,
+        "supporting_evidence": [{
+            "patient_finding": finding, "statement_id": sid, "quote_ref": sid, "quote": STMTS[sid]["statement"],
+            "implication": implication, "quote_source": "deterministic_statement_lookup"}],
+        "opposing_evidence": [],
+        "missing_information": list(missing or []),
+        "decided_by": decided_by,
+    }
+    if review:
+        reply["clinician_review"] = True
+    return reply
+
+
+SHOCK_LOW_RISK = 0.2   # PY-219: chosen by Yana on the 600 development visits
+INFECTION_LOW = 0.3    # PY-220: suspected-infection model; read off the 600 development visits
+SEPSIS_RISK_OVERRIDE = 0.5   # PY-221: a Sepsis-3 risk at or above this keeps the infection gate off
+INFECTION_LOW_LATE = 0.5     # PY-223: from 3 h (results available) the infection gate uses 0.5
+
+
+def tx1_subgroup_decision(case):
+    """PY-218 (Yana, 2026-12-01): antimicrobial timing by patient group, recomputed at every checkpoint from
+    Agent 1's latest result (tier after the risk-model assistant, shock concern, R1 infection evidence, R3
+    alternative ranking). Returns None only for shock concern with R1 "no" and no alternative judged more
+    likely, which the model still answers.
+      infection model < 0.3, shock not confirmed, shock or possible (PY-220) -> defer (review if shock) (stmt_019);
+        not when the Sepsis-3 risk is >= 0.5 (PY-221)
+      shock concern not confirmed, R1 indeterminate, risk < 0.2 (PY-219) -> defer, clinician review (stmt_019)
+      shock concern, infection not excluded (R1 yes / indeterminate)      -> within 1 h        (stmt_016)
+      shock concern, R1 no, alternative judged more likely                 -> defer, clinician review (stmt_019)
+      probable / definite without shock                                    -> within 1 h        (stmt_017)
+      possible without shock, R1 yes, Sepsis-3 risk < 0.1 and infection < 0.5 (PY-224) -> defer (stmt_018)
+      possible without shock, R1 yes                                       -> within 3 h        (stmt_018)
+      possible without shock, R1 indeterminate / no                        -> defer, reassess   (stmt_018)
+      unlikely without shock                                               -> defer and monitor (stmt_020)"""
+    inp = case.get("input") or {}
+    a1 = inp.get("agent1_result") or {}
+    infection = inp.get("agent1_infection_evidence")
+    tier = a1.get("tier")
+    shock = a1.get("shock_concern") not in (False, None, "no")
+    alt_more = case.get("agent1_alternative_rank") == "alternative_more_likely"
+    score = (a1.get("risk_floor") or {}).get("score")
+    confirmed = a1.get("shock_confirmation") in ("confirmed_repeat_map", "confirmed_lactate")
+    p_inf = (a1.get("infection_model") or {}).get("score")
+    cutoff = ((inp.get("checkpoint") or {}).get("cutoff_time"))
+    inf_low = INFECTION_LOW_LATE if isinstance(cutoff, (int, float)) and cutoff >= 3 else INFECTION_LOW
+    if (isinstance(p_inf, (int, float)) and p_inf < inf_low and not confirmed
+            and not (isinstance(score, (int, float)) and score >= SEPSIS_RISK_OVERRIDE)   # PY-221
+            and (shock or tier == "possible_sepsis")):
+        # PY-220 (Yana, 2026-12-01): low structured likelihood of infection; a confirmed hypotension keeps the 1 h rule
+        return _tx1_reply("defer_and_monitor", "stmt_019",
+                          f"Agent 1 tier {tier}, shock concern {shock}; structured likelihood of infection {p_inf:.2f} "
+                          f"(< {inf_low}); evidence to suspect infection (R1) = {infection}",
+                          "Infection is not likely on the information available: assess infectious vs non-infectious "
+                          "causes rapidly and decide on antimicrobials at the next checkpoint"
+                          + ("; repeat the blood pressure and treat the cause of shock now" if shock else "")
+                          + " (code rule, PY-220).", "code_group_low_infection_likelihood",
+                          missing=["evidence of an infectious source"], review=shock)
+    if (shock and infection == "indeterminate" and not confirmed and isinstance(score, (int, float))
+            and score < SHOCK_LOW_RISK):
+        # PY-219 (Yana, 2026-12-01): shock concern without established infection and a low structured
+        # Sepsis-3 risk; a confirmed hypotension (repeat MAP < 65 or lactate >= 2) keeps the 1 h rule
+        return _tx1_reply("defer_and_monitor", "stmt_019",
+                          f"Agent 1 shock concern not confirmed; evidence to suspect infection (R1) indeterminate; "
+                          f"structured Sepsis-3 risk {score:.2f} (< {SHOCK_LOW_RISK})",
+                          "Possible non-infectious shock: repeat the blood pressure and treat the cause now; assess "
+                          "infectious vs non-infectious causes rapidly and decide on antimicrobials at the next "
+                          "checkpoint (code rule, PY-219).", "code_group_shock_low_sepsis_risk",
+                          missing=["repeat blood pressure", "lactate", "evidence of an infectious source"], review=True)
+    if shock and infection in ("yes", "indeterminate") and not (alt_more and infection != "yes"):
+        return _tx1_reply("within_1h", "stmt_016", f"Agent 1 shock concern; evidence to suspect infection (R1) = {infection}",
+                          "Possible septic shock: antimicrobials immediately, ideally within 1 h (code rule, PY-218).",
+                          "code_group_shock")
+    if shock and infection == "no" and alt_more:
+        return _tx1_reply("defer_and_monitor", "stmt_019",
+                          "Agent 1 shock concern; no evidence to suspect infection (R1 = no); a non-infectious "
+                          "alternative judged more likely (R3)",
+                          "Treat the likely non-infectious cause of shock now; empirical antimicrobials are deferred "
+                          "and the decision is flagged for the clinician (code rule, PY-218).",
+                          "code_group_shock_noninfectious", review=True)
+    if shock:
+        return None
+    if tier in ("probable_sepsis", "definite_sepsis"):
+        return _tx1_reply("within_1h", "stmt_017", f"Agent 1 tier {tier} without shock",
+                          "Probable or definite sepsis: antimicrobials immediately, ideally within 1 h (code rule, PY-218).",
+                          "code_group_probable")
+    if (tier == "possible_sepsis" and infection == "yes" and isinstance(score, (int, float)) and score < 0.1
+            and isinstance(p_inf, (int, float)) and p_inf < 0.5):
+        # PY-224 (Yana, 2026-12-03): possible without shock, R1 yes, but both structured models low
+        return _tx1_reply("defer_and_monitor", "stmt_018",
+                          f"Agent 1 tier possible_sepsis without shock; R1 = yes; structured Sepsis-3 risk {score:.2f} "
+                          f"(< 0.1) and likelihood of infection {p_inf:.2f} (< 0.5)",
+                          "Both structured estimates are low: continue rapid investigation and decide on antimicrobials at "
+                          "the next checkpoint if concern for infection persists (code rule, PY-224).",
+                          "code_group_possible_low_risk", missing=["evidence of an infectious source"])
+    if tier == "possible_sepsis" and infection == "yes":
+        return _tx1_reply("within_3h", "stmt_018", "Agent 1 tier possible_sepsis without shock; R1 = yes",
+                          "Possible sepsis with concern for infection: antimicrobials within 3 h if concern persists "
+                          "after rapid investigation (code rule, PY-218).", "code_group_possible_infection")
+    if tier == "possible_sepsis":
+        return _tx1_reply("defer_and_monitor", "stmt_018",
+                          f"Agent 1 tier possible_sepsis without shock; R1 = {infection!r}, not yes",
+                          "Concern for infection is not established; continue rapid investigation and reassess at "
+                          "the next checkpoint (code rule, PY-218).", "code_group_possible_no_infection_evidence",
+                          missing=["evidence that infection is the suspected cause (Agent 1 R1)"])
+    if tier == "unlikely_sepsis":
+        return _tx1_reply("defer_and_monitor", "stmt_020", "Agent 1 tier unlikely_sepsis without shock",
+                          "Low likelihood of sepsis without shock: defer antimicrobials while monitoring closely "
+                          "(code rule, PY-218).", "code_group_unlikely")
+    return None
+
+
+def tx1_code_decision(node_id, case):
+    """PY-170/171 (ISSUES A3-1, option A chosen by Yana 2026-10-26): for possible sepsis without shock,
+    TX1 is "defer_and_monitor" in code unless Agent 1 answered R1 (evidence to suspect infection) "yes".
+    The TX1 rule already reads "within_3h only after a time-limited rapid investigation if concern for
+    infection persists"; R1 is that concern. Otherwise the model answers TX1 as before."""
+    if node_id == "TX1" and case.get("tx1_policy") == "subgroups":   # PY-218
+        reply = tx1_subgroup_decision(case)
+        if reply is not None:
+            return reply
+    if node_id != "TX1":
+        return None
+    inp = case.get("input") or {}
+    a1 = inp.get("agent1_result") or {}
+    infection = inp.get("agent1_infection_evidence")
+    shock = a1.get("shock_concern") not in (False, None, "no")
+    if shock and infection == "yes":
+        # PY-173 (Sheldon's review item B): shock concern with evidence to suspect infection is at least
+        # possible septic shock, for which the TX1 rule and stmt_016 give antimicrobials within 1 h.
+        sid = "stmt_016"
+        return {
+            "answer": "within_1h",
+            "supporting_evidence": [{
+                "patient_finding": "Agent 1 shock concern (R4) with evidence to suspect infection (R1 = yes)",
+                "statement_id": sid, "quote_ref": sid, "quote": STMTS[sid]["statement"],
+                "implication": "Possible septic shock: antimicrobials within 1 h (code rule).",
+                "quote_source": "deterministic_statement_lookup"}],
+            "opposing_evidence": [],
+            "missing_information": [],
+            "decided_by": "code_shock_with_infection_evidence",
+        }
+    if a1.get("tier") != "possible_sepsis" or shock:
+        return None
+    if infection == "yes":
+        return None
+    sid = "stmt_018"
+    return {
+        "answer": "defer_and_monitor",
+        "supporting_evidence": [{
+            "patient_finding": (f"Agent 1 tier possible_sepsis without shock; evidence to suspect infection "
+                                f"(R1) = {infection!r}, not yes"),
+            "statement_id": sid, "quote_ref": sid, "quote": STMTS[sid]["statement"],
+            "implication": "Concern for infection is not established; continue rapid investigation and "
+                           "reassess at the next checkpoint (code rule).",
+            "quote_source": "deterministic_statement_lookup"}],
+        "opposing_evidence": [],
+        "missing_information": ["evidence that infection is the suspected cause (Agent 1 R1)"],
+        "decided_by": "code_possible_without_infection_evidence",
+    }
+
+
+def tx3_code_decision(node_id, case):
+    """PY-213 (Yana, 2026-11-11, clinician review: Dave): TX3 answers "start" (norepinephrine) in code when
+    hypotension persists: MAP < 65 at this checkpoint and at the previous reading, or MAP < 65 after the
+    initial 30 mL/kg bolus is recorded as complete (SSC statement 11: fluids, then vasopressors if hypotension
+    persists; one low reading alone is left to the model, PY-207). Otherwise the model answers as before."""
+    if node_id != "TX3":
+        return None
+    d = lambda x: x if isinstance(x, dict) else {}
+    state = d(d(case.get("input")).get("checkpoint_state"))
+    trend = d(d(state.get("vitals_trend")).get("map"))
+    previous = trend.get("previous") if trend.get("previous_time") != trend.get("latest_time") else None
+    fluid_done = d(d(state.get("resuscitation")).get("initial_fluid_30ml_per_kg")).get("completed")
+    try:
+        map_now = float(d(state.get("vitals")).get("map"))
+        previous = None if previous is None else float(previous)
+    except (TypeError, ValueError):
+        return None
+    if map_now >= 65:
+        return None
+    if fluid_done is True:
+        finding = f"MAP {map_now:.0f} mm Hg after the initial 30 mL/kg crystalloid bolus"
+    elif previous is not None and previous < 65:
+        finding = f"MAP {map_now:.0f} mm Hg, previous reading {previous:.0f} mm Hg (persistent hypotension)"
+    else:
+        return None
+    sid = "stmt_011"
+    age = d(case.get("input")).get("age")
+    note = (" For age 65 or older SSC statement 14 suggests an initial MAP range of 60-65 mm Hg."
+            if isinstance(age, (int, float)) and age >= 65 else "")
+    return {
+        "answer": "start",
+        "supporting_evidence": [{
+            "patient_finding": finding,
+            "statement_id": sid, "quote_ref": sid, "quote": STMTS[sid]["statement"],
+            "implication": ("Hypotension persists: start norepinephrine (peripheral access is acceptable); if the "
+                            "30 mL/kg bolus is not yet complete, give it at the same time (code rule)." + note),
+            "quote_source": "deterministic_statement_lookup"}],
+        "opposing_evidence": [],
+        "missing_information": [] if fluid_done is True else ["volume of IV fluid given so far"],
+        "decided_by": "code_persistent_hypotension",
+    }
+
 
 def run_case(
     case,
@@ -787,6 +1055,13 @@ def run_case(
             ],
             id=node_id,
         )
+
+        asked, why_not = node_condition(node, plan, case)
+        if not asked:   # PY-199: conditional node skipped in code, no model call and no trace step
+            plan[node["plan_field"]] = {"decision": "not_asked", "node": node_id, "basis": [],
+                                        "condition": node["ask_when"], "reason": why_not}
+            node_id = node["skip_to"]
+            continue
 
         materials_text = (
             materials(node)
@@ -822,9 +1097,29 @@ def run_case(
             )
         )
 
+        # Minimum-evidence pre-check (docs/MINIMUM_EVIDENCE.md): unknown required item ->
+        # Agent 3 abstains with the item named, without a model call.
+        missing_evidence = minimum_evidence.missing("A3", node_id, case)
+        if missing_evidence:
+            trace.append({"node": node_id, "title": node["title"], "question": node["question"],
+                          "scope": node["scope"], "attempts": [], "tokens": 0, "outcome": "abstained",
+                          "minimum_evidence_missing": missing_evidence})
+            return {"case_id": case.get("case_id"), "terminal": "ABSTAIN", "status": "abstain",
+                    "result": {"agent": GRAPH["agent"], "status": "abstain", "treatment_plan": None,
+                               "abstain_reason": "minimum_evidence_missing",
+                               "missing_information": missing_evidence},
+                    "trace": trace}
+
+        code_reply = tx1_code_decision(node_id, case) or tx3_code_decision(node_id, case)   # PY-213
+        if code_reply is not None:
+            reply = code_reply
+            attempts.append({"attempt": 0, "ok": True, "failures": [], "raw": None,
+                             "source": code_reply["decided_by"]})
         for attempt in range(
             max_attempts
         ):
+            if code_reply is not None:                # PY-171: TX1 answered in code, no model call
+                break
 
             if attempt == 0:
 
@@ -977,6 +1272,8 @@ def run_case(
                     trace,
             }
 
+        if reply.get("decided_by"):
+            step["decided_by"] = reply["decided_by"]
         step.update(
             {
                 "answer":
@@ -1178,7 +1475,7 @@ def main():
 
     parser.add_argument(
         "--model",
-        default="gpt-5-mini",
+        default="claude-sonnet-5-5",
     )
 
     parser.add_argument(

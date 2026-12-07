@@ -1,0 +1,92 @@
+[
+  {
+    "id": "ats_cap2019::Question_1.2",
+    "guideline": "ATS/IDSA CAP 2019",
+    "label": "Question 1.2",
+    "strength": "strong",
+    "direction": "for",
+    "certainty": "very low",
+    "remarks": [],
+    "recommendation": "We recommend obtaining pretreatment Gram stain and culture of respiratory secretions in adults with CAP managed in the hospital setting who: are classified as severe CAP (see Table 1), especially if they are intubated"
+  },
+  {
+    "id": "ats_cap2019::Question_2.3",
+    "guideline": "ATS/IDSA CAP 2019",
+    "label": "Question 2.3",
+    "strength": "strong",
+    "direction": "for",
+    "certainty": "very low",
+    "remarks": [],
+    "recommendation": "We recommend obtaining pretreatment blood cultures in adults with CAP managed in the hospital setting who: are classified as severe CAP (see Table 1)"
+  },
+  {
+    "id": "ats_cap2019::Question_2.4",
+    "guideline": "ATS/IDSA CAP 2019",
+    "label": "Question 2.4",
+    "strength": "strong",
+    "direction": "for",
+    "certainty": "very low",
+    "remarks": [],
+    "recommendation": "We recommend obtaining pretreatment blood cultures in adults with CAP managed in the hospital setting who: are being empirically treated for MRSA or P. aeruginosa"
+  },
+  {
+    "id": "ats_cap2019::Question_3.2",
+    "guideline": "ATS/IDSA CAP 2019",
+    "label": "Question 3.2",
+    "strength": "conditional",
+    "direction": "for",
+    "certainty": "low",
+    "remarks": [],
+    "recommendation": "We suggest not routinely testing urine for pneumococcal antigen in adults with CAP, except in adults with severe CAP"
+  },
+  {
+    "id": "ats_cap2019::Question_3.5",
+    "guideline": "ATS/IDSA CAP 2019",
+    "label": "Question 3.5",
+    "strength": "conditional",
+    "direction": "for",
+    "certainty": "low",
+    "remarks": [],
+    "recommendation": "We suggest not routinely testing urine for Legionella antigen in adults with CAP, except in adults with severe CAP (see Table 1)"
+  },
+  {
+    "id": "ats_cap2019::Question_4",
+    "guideline": "ATS/IDSA CAP 2019",
+    "label": "Question 4",
+    "strength": "strong",
+    "direction": "for",
+    "certainty": "moderate",
+    "remarks": [],
+    "recommendation": "When influenza viruses are circulating in the community, we recommend testing for influenza with a rapid influenza molecular assay (i.e., influenza nucleic acid amplification test), which is preferred over a rapid influenza diagnostic test (i.e., antigen test)"
+  },
+  {
+    "id": "ats_cap2019::Question_5",
+    "guideline": "ATS/IDSA CAP 2019",
+    "label": "Question 5",
+    "strength": "strong",
+    "direction": "for",
+    "certainty": "moderate",
+    "remarks": [],
+    "recommendation": "We recommend that empiric antibiotic therapy should be initiated in adults with clinically suspected and radiographically confirmed CAP regardless of initial serum procalcitonin level"
+  },
+  {
+    "id": "ats_cap2019::Question_10",
+    "guideline": "ATS/IDSA CAP 2019",
+    "label": "Question 10",
+    "strength": "conditional",
+    "direction": "against",
+    "certainty": "very low",
+    "remarks": [],
+    "recommendation": "We suggest not routinely adding anaerobic coverage for suspected aspiration pneumonia unless lung abscess or empyema is suspected"
+  },
+  {
+    "id": "ats_cap2019::Question_11.2",
+    "guideline": "ATS/IDSA CAP 2019",
+    "label": "Question 11.2",
+    "strength": "strong",
+    "direction": "for",
+    "certainty": "moderate",
+    "remarks": [],
+    "recommendation": "We recommend clinicians only cover empirically for MRSA or P. aeruginosa in adults with CAP if locally validated risk factors for either pathogen are present"
+  }
+]

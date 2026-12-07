@@ -5,10 +5,11 @@ Agent 4 consumes an externally assembled reassessment-checkpoint payload and ups
 outputs. It never uses future truth/outcome fields during inference.
 """
 from __future__ import annotations
-from radar import paths
 
 import argparse
+from radar.common import output_brevity
 from radar.common import model_usage
+import copy
 import json
 import os
 import pathlib
@@ -30,8 +31,12 @@ from radar.agents.agent4_insufficiency import (
     apply_uncertainty_ceiling,
     canonical_field,
     field_availability,
+    absent_medication_mode,
     resolve,
+    risk_field_mode,
     route_insufficiency,
+    treatment_course,
+    treatment_presence_mode,
     validate_insufficiency,
 )
 from radar.agents.agent4_reason_consistency import reason_consistency_checks
@@ -39,6 +44,7 @@ from radar.agents.agent4_safety import evaluate_icu_triggers
 from radar.common.field_addressing import available_field_paths, canonicalize_reply_fields
 from radar.common.integration_schema import strip_inference_forbidden
 from radar.common.run_provenance import model_runtime_metadata, new_run_metadata
+from radar.common import paths
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = paths.ROOT
@@ -104,6 +110,7 @@ Return one JSON object. Replace placeholders; set observation_basis to null unle
     }
   ]
 }"""
+SYSTEM += output_brevity.RULE  # PY-181
 
 
 def strip_sensitive(obj):
@@ -127,6 +134,9 @@ def normalize_payload(payload: dict) -> dict:
     if "information_cutoff" not in safe and "t1_time" in safe:
         safe["information_cutoff"] = safe["t1_time"]
     safe.setdefault("decision_time", safe.get("checkpoint_id") or "T1")
+    if treatment_presence_mode(safe) == "structural" and isinstance(safe.get("treatment_state"), dict):
+        # PY-139: A4-derived view next to the observed records, so it can be cited as a reason field.
+        safe["treatment_state"]["treatment_course"] = treatment_course(safe)
     return safe
 
 
@@ -143,9 +153,57 @@ def parse_json(text):
     return None
 
 
+def absent_registered_risk_fields(node: dict, safe_payload: dict) -> set:
+    """Blocking-list fields absent from the payload; citable in unresolved_risks only (PY-139)."""
+    if risk_field_mode(safe_payload) != "registered":
+        return set()
+    blockable = {canonical_field(field) for field in node.get("blockable_fields", BLOCKABLE)}
+    return {field for field in blockable if resolve(safe_payload, field) is _MISSING}
+
+
+def absent_risk_contract(node: dict, safe_payload: dict) -> str:
+    absent = sorted(absent_registered_risk_fields(node, safe_payload))
+    if not absent:
+        return ""
+    return (
+        "ABSENT REGISTERED FIELDS (unresolved_risks only)\n"
+        f"{json.dumps(absent)}\n"
+        "These registered fields are not in the payload. unresolved_risks may name one of them to say "
+        "that this information is not available; key_reasons may not, because they must rest on "
+        "supplied values.\n\n"
+    )
+
+
+# PY-167 (ISSUES X-2): the workup list Route reads in its prompt keeps only what bears on the
+# disposition. Audit and flow-control keys stay in the payload, the run record and the validators.
+WORKUP_PROMPT_KEYS = ("item", "actual_order_status", "result_status", "value", "unit", "abnormal_flag",
+                      "reference_range", "comment", "result_available_time", "agent2_recommendation",
+                      "disposition_relevant")
+
+
+def prompt_view(safe_payload: dict) -> dict:
+    """The payload as shown to the model: workup items reduced to WORKUP_PROMPT_KEYS."""
+    view = copy.deepcopy(safe_payload)
+    workup = view.get("workup_state")
+    if isinstance(workup, dict) and isinstance(workup.get("items"), list):
+        workup["items"] = [{k: it[k] for k in WORKUP_PROMPT_KEYS if k in it} if isinstance(it, dict) else it
+                           for it in workup["items"]]
+    return view
+
+
+# PY-168 (ISSUES X-2, S1b): record-keeping metadata is not offered as a citable reason field.
+METADATA_SEGMENTS = {"provenance", "source_type", "source_table", "source_ref", "source_field", "time_column",
+                     "availability_basis", "included_at_checkpoint", "included_at_t1"}
+
+
+def citable_paths(view: dict) -> list:
+    return [p for p in available_field_paths(view) if not METADATA_SEGMENTS.intersection(p.split("."))]
+
+
 def user_prompt(node: dict, payload: dict) -> str:
-    safe_payload = normalize_payload(payload)
-    allowed_paths = available_field_paths(safe_payload)
+    full_payload = normalize_payload(payload)
+    safe_payload = prompt_view(full_payload)
+    allowed_paths = citable_paths(safe_payload)
     blockable = {canonical_field(field) for field in node.get("blockable_fields", BLOCKABLE)}
     v4_fields = {
         "blocking.field": sorted(blockable),
@@ -164,8 +222,12 @@ def user_prompt(node: dict, payload: dict) -> str:
         "if_a.disposition must differ from if_b.disposition. Explain case-grounded conditions; "
         "do not invent a result or force observation. Invalid paths fail V4a; invalid disposition "
         "values or non-decisive alternatives fail V4c.\n\n"
+    )
+    # PY-185: everything above is the same for every patient at this node (cached prefix); the
+    # availability facts below are this patient's and follow the field paths.
+    v4_patient = (
         "V4b FIELD AVAILABILITY (data facts, not disposition recommendations)\n"
-        f"{json.dumps(field_availability(safe_payload, blockable), ensure_ascii=False)}\n"
+        f"{json.dumps(field_availability(full_payload, blockable), ensure_ascii=False)}\n"
         "v4b_unresolved=false means that field cannot be claimed as missing/pending in blocking "
         "or observation_basis. True only passes the availability check; V4a/V4c and the "
         "clinical node question still apply. null observed_pending means unspecified legacy "
@@ -180,14 +242,25 @@ def user_prompt(node: dict, payload: dict) -> str:
         "missing_information/unresolved_risks; do not invent a value, mark it normal, or claim "
         "the container is absent. Do not force a disposition to avoid validation.\n\n"
     )
-    unavailable = sorted(deployment_unavailable_fields(safe_payload))
+    unavailable = sorted(deployment_unavailable_fields(full_payload))
     if unavailable:
-        v4_contract += (
+        v4_patient += (
             "DEPLOYMENT-UNAVAILABLE FIELDS (this data source does not record them)\n"
             f"{json.dumps(unavailable)}\n"
             "Their value is unknown for every patient here, not missing for this one. They cannot be "
             "used as a blocking field (V4a). Decide from the information that is recorded; state the "
             "unknown in unresolved_risks. Discharge is already prevented by the uncertainty ceiling.\n\n"
+        )
+    if treatment_presence_mode(full_payload) == "structural":
+        v4_patient += (
+            "ONGOING TREATMENT LIST (this run)\n"
+            "treatment_state.ongoing_treatment lists only treatments documented as active. In a valid "
+            "treatment_state an empty list means no treatment is documented as active by the cutoff; it "
+            "is present, not missing. treatment_state.treatment_course gives each component's status: "
+            "active, given, ordered_not_given, recorded, none_documented (no record in a source that "
+            "captures it) or unknown (this source cannot tell). An antimicrobial course that has been "
+            "given counts as ongoing treatment for disposition. State any unknown component in "
+            "unresolved_risks; discharge is not available while a component is unknown.\n\n"
         )
     conditional_contract = ""
     if node["id"] == "D4":
@@ -209,13 +282,15 @@ def user_prompt(node: dict, payload: dict) -> str:
         f"{node['question']}\n"
         f"allowed answers: {node['allowed_answers']}\n"
         f"{conditional_contract}\n"
+        f"{v4_contract}"
         f"SCHEMA-GROUNDED EVIDENCE FIELD PATHS\n{'=' * 60}\n"
         "Every key_reasons/unresolved_risks field must be selected exactly from this list. "
         "Do not invent or shorten a path. This is NOT the blocking-field allowlist.\n"
-        f"{json.dumps(allowed_paths, ensure_ascii=False, indent=1)}\n\n"
-        f"{v4_contract}"
+        f"{json.dumps(allowed_paths, ensure_ascii=False)}\n\n"
+        f"{absent_risk_contract(node, full_payload)}"
+        f"{v4_patient}"
         f"CURRENT CHECKPOINT AND UPSTREAM PAYLOAD\n{'=' * 60}\n"
-        f"{json.dumps(safe_payload, ensure_ascii=False, indent=1)}"
+        f"{json.dumps(safe_payload, ensure_ascii=False)}"
     )
 
 
@@ -292,11 +367,14 @@ def validate_reply(reply: dict, node: dict, payload: dict):
 
     safe_payload = normalize_payload(payload)
     allowed_evidence_paths = set(available_field_paths(safe_payload))
+    absent_risk_fields = absent_registered_risk_fields(node, safe_payload)
     for field_name, item in _iter_reason_items(reply):
         if not isinstance(item, dict) or not item.get("field"):
             failures.append(f"V4_reason_missing_field:{field_name}")
             continue
         ref = item["field"]
+        if field_name == "unresolved_risks" and canonical_field(ref) in absent_risk_fields:
+            continue  # PY-139 opt-in: naming absent registered information as a risk
         if ref not in allowed_evidence_paths:
             failures.append(f"V4_reason_field_not_allowed:{ref}")
         elif resolve(safe_payload, ref) is _MISSING:
@@ -328,6 +406,41 @@ def validate_reply(reply: dict, node: dict, payload: dict):
             failures.append(f"V4_reason_value_contradiction:{check['field']}:{check['reason']}")
 
     return not failures, failures
+
+
+NOT_WAITABLE_FAILURES = ("V4b_not_ordered:", "V4b_pending_not_observed:", "observation_basis_V4b_not_ordered:",
+                         "observation_basis_V4b_pending_not_observed:")
+
+
+def only_not_waitable(failures) -> bool:
+    """PY-216: every failure is a blocking field that was never ordered or is not pending."""
+    return bool(failures) and all(str(f).startswith(NOT_WAITABLE_FAILURES) for f in failures)
+
+
+def not_waitable_hint(failures) -> str:
+    """PY-216: plain explanation for fields the model wanted to wait for but cannot."""
+    fields = sorted({str(f).split(":", 1)[1] for f in failures or [] if str(f).startswith(NOT_WAITABLE_FAILURES)})
+    if not fields:
+        return ""
+    return ("\n\nThese fields were never ordered or have no result pending at this checkpoint, so they will "
+            "not arrive and you cannot wait for them: " + ", ".join(fields) + ". Do not answer "
+            "insufficient_evidence because of them. Answer with the information available, and list them under "
+            "missing_information if they matter.")
+
+
+BLOCKING_LIST_FAILURES = ("V4_no_blocking_field", "V4a_not_blockable:", "V4a_never_available:",
+                          "V4a_deployment_unavailable:")
+
+
+def clinician_review_reply(node_id: str, candidate, failures):
+    """PY-174 (Sheldon review A): D4 answered insufficient_evidence and the only failures are that its
+    blocking fields are not on the blockable list. The concern is kept for clinician review instead of
+    being counted as an invalid output. Any other failure keeps the old invalid_model_output path."""
+    if node_id != "D4" or not isinstance(candidate, dict) or candidate.get("answer") != "insufficient_evidence":
+        return None
+    if not failures or not all(f.startswith(BLOCKING_LIST_FAILURES) for f in failures):
+        return None
+    return candidate
 
 
 def terminal_output(terminal_id: str, trace: list[dict], detail: dict | None = None):
@@ -400,6 +513,21 @@ def validate_d0(payload: dict):
 
 
 def run_case(payload: dict, client, args):
+    output = _run_case(payload, client, args)
+    safe = normalize_payload(payload)
+    if risk_field_mode(safe) != "strict":
+        output["result"]["risk_field_mode"] = risk_field_mode(safe)
+    mode = treatment_presence_mode(safe)
+    if mode != "list":
+        # Recorded only when the opt-in is on, so default output stays unchanged.
+        output["result"]["treatment_presence_mode"] = mode
+        output["result"]["absent_medication_mode"] = absent_medication_mode(safe)
+        if isinstance(safe.get("treatment_state"), dict):
+            output["result"]["treatment_course"] = safe["treatment_state"]["treatment_course"]
+    return output
+
+
+def _run_case(payload: dict, client, args):
     trace = []
     carried_insufficient = 0
 
@@ -460,10 +588,11 @@ def run_case(payload: dict, client, args):
         failures = ["no_attempt"]
         tokens = 0
         prompt = user_prompt(node, payload)
-        for attempt in range(2):
+        max_attempts, attempt = 2, 0
+        while attempt < max_attempts:
             sys_prompt = SYSTEM if attempt == 0 else SYSTEM + (
                 "\n\nPrevious reply rejected: " + "; ".join(failures)
-            )
+            ) + not_waitable_hint(failures)
             raw, tok = (dry_reply(node, payload), 0) if args.dry_run else call_model(
                 client, args.model, sys_prompt, prompt, args.temperature
             )
@@ -483,6 +612,9 @@ def run_case(payload: dict, client, args):
                 reply = candidate
                 successful_repairs = field_repairs
                 break
+            if attempt == 1 and only_not_waitable(failures):
+                max_attempts = 3   # PY-216: one more try with the explicit hint
+            attempt += 1
 
         step = {
             "node": node_id,
@@ -496,6 +628,18 @@ def run_case(payload: dict, client, args):
             "field_reference_valid": reply is not None,
             "field_reference_repairs": successful_repairs,
         }
+        review = clinician_review_reply(node_id, candidate, failures) if reply is None else None
+        if review is not None:
+            # PY-174: D4 doubts discharge for a reason outside the blockable list -> clinician review.
+            step.update(outcome="clinician_review", answer=review["answer"], reply=review)
+            trace.append(step)
+            return {"case_id": payload.get("case_id"), **terminal_output("T_ABSTAIN", trace, {
+                "key_reasons": review.get("key_reasons", []),
+                "unresolved_risks": review.get("unresolved_risks", []),
+                "missing_information": review.get("missing_information", []),
+                "abstain_reason": "clinician_review_concern",
+                "pipeline_alarm": False,
+            })}
         if reply is None:
             step["outcome"] = "abstained"
             trace.append(step)
@@ -516,8 +660,15 @@ def run_case(payload: dict, client, args):
 
         nxt = node["transitions"][reply["answer"]]
         if nxt.startswith("T_"):
-            unavailable = sorted(deployment_unavailable_fields(normalize_payload(payload)))
+            safe = normalize_payload(payload)
+            unavailable = sorted(deployment_unavailable_fields(safe))
             ceiling_count = carried_insufficient + (1 if unavailable else 0)
+            course = (safe.get("treatment_state") or {}).get("treatment_course") or {}
+            unknown_course = sorted(c for c, s in course.items() if s == "unknown")
+            if unknown_course:
+                # PY-139: unknown fluids/oxygen/medication status -> observation at most.
+                ceiling_count += 1
+                unavailable = unavailable + [f"treatment_course.{c}=unknown" for c in unknown_course]
             terminal_id, ceiling_note = apply_uncertainty_ceiling(nxt, ceiling_count)
             if ceiling_note and unavailable and not carried_insufficient:
                 ceiling_note = (f"{ceiling_note} (deployment-unavailable fields: {', '.join(unavailable)})")
@@ -560,7 +711,7 @@ def main():
     parser.add_argument("--out", default=str(paths.DATA / "agent4_run.json"))
     parser.add_argument("--dry-run", action="store_true")
     parallel.add_workers_argument(parser)
-    parser.add_argument("--model", default="gpt-5-mini")
+    parser.add_argument("--model", default="claude-sonnet-5-5")
     parser.add_argument("--base-url", default=None, help="OpenAI-compatible endpoint")
     parser.add_argument("--temperature", type=float, default=0.0)
     args = parser.parse_args()

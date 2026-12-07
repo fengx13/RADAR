@@ -5,13 +5,13 @@ The specific prompt intervention reported by Yana was not present in the
 available repository/local project artifacts when this harness was added.
 """
 from __future__ import annotations
-from radar import paths
 
 import argparse
 import json
 import pathlib
 import sys
 from collections import defaultdict
+from radar.common import paths
 
 
 HERE = pathlib.Path(__file__).resolve().parent

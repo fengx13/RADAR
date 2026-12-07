@@ -1,0 +1,22 @@
+[
+  {
+    "id": "sccm_steroids2024::Recommendation_1A",
+    "guideline": "SCCM corticosteroid guidelines focused update 2024",
+    "label": "Recommendation 1A",
+    "strength": "conditional",
+    "direction": "for",
+    "certainty": "low",
+    "remarks": [],
+    "recommendation": "We “suggest” administering corticosteroids to adult patients with septic shock."
+  },
+  {
+    "id": "sccm_steroids2024::Recommendation_1B",
+    "guideline": "SCCM corticosteroid guidelines focused update 2024",
+    "label": "Recommendation 1B",
+    "strength": "strong",
+    "direction": "against",
+    "certainty": "moderate",
+    "remarks": [],
+    "recommendation": "We “recommend against” administration of high dose/short duration corticosteroids (> 400 mg/d hydrocortisone equivalent for < 3 d) for adult patients with septic shock."
+  }
+]

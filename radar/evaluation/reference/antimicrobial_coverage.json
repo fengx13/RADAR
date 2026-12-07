@@ -1,0 +1,278 @@
+{
+ "id": "antimicrobial_coverage_v1",
+ "status": "provisional_default_pending_clinician_signoff",
+ "approved_as_default_by": "Yana, 2026-10-27 (clinician sign-off pending: for_clinicians/2026-10_guideline_signoff v2)",
+ "purpose": "Map observed antimicrobial names (MIMIC-IV-ED pyxis/eMAR, MC-MED orders) to coverage classes, to compare A3 TX5 (empirical coverage) with the regimen actually given. Classes follow standard pharmacology and are an inference until a clinician confirms them.",
+ "matching": "case-insensitive substring of the recorded medication name; first matching entry wins; 'exclude' entries are not empirical systemic antibacterial therapy",
+ "classes": {
+  "mrsa": "active against methicillin-resistant Staphylococcus aureus",
+  "antipseudomonal": "active against Pseudomonas aeruginosa / resistant gram-negative bacilli",
+  "anaerobic": "reliable anaerobic activity"
+ },
+ "entries": [
+  {
+   "match": "vancomycin oral",
+   "exclude": "oral vancomycin (C. difficile)"
+  },
+  {
+   "match": "vancomycin",
+   "mrsa": true,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "linezolid",
+   "mrsa": true,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "daptomycin",
+   "mrsa": true,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "piperacillin",
+   "mrsa": false,
+   "antipseudomonal": true,
+   "anaerobic": true
+  },
+  {
+   "match": "cefepime",
+   "mrsa": false,
+   "antipseudomonal": true,
+   "anaerobic": false
+  },
+  {
+   "match": "ceftazidime",
+   "mrsa": false,
+   "antipseudomonal": true,
+   "anaerobic": false
+  },
+  {
+   "match": "meropenem",
+   "mrsa": false,
+   "antipseudomonal": true,
+   "anaerobic": true
+  },
+  {
+   "match": "imipenem",
+   "mrsa": false,
+   "antipseudomonal": true,
+   "anaerobic": true
+  },
+  {
+   "match": "ertapenem",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": true
+  },
+  {
+   "match": "aztreonam",
+   "mrsa": false,
+   "antipseudomonal": true,
+   "anaerobic": false
+  },
+  {
+   "match": "gentamicin",
+   "mrsa": false,
+   "antipseudomonal": true,
+   "anaerobic": false
+  },
+  {
+   "match": "tobramycin",
+   "mrsa": false,
+   "antipseudomonal": true,
+   "anaerobic": false
+  },
+  {
+   "match": "amikacin",
+   "mrsa": false,
+   "antipseudomonal": true,
+   "anaerobic": false
+  },
+  {
+   "match": "ciprofloxacin",
+   "mrsa": false,
+   "antipseudomonal": true,
+   "anaerobic": false,
+   "note": "antipseudomonal activity to be confirmed by clinician"
+  },
+  {
+   "match": "levofloxacin",
+   "mrsa": false,
+   "antipseudomonal": true,
+   "anaerobic": false,
+   "note": "antipseudomonal activity to be confirmed by clinician"
+  },
+  {
+   "match": "moxifloxacin",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": true
+  },
+  {
+   "match": "metronidazole",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": true
+  },
+  {
+   "match": "ampicillin-sulbactam",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": true
+  },
+  {
+   "match": "ampicillin-su",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": true
+  },
+  {
+   "match": "amoxicillin-clav",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": true
+  },
+  {
+   "match": "amoxicillin-pot clav",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": true
+  },
+  {
+   "match": "clindamycin",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": true
+  },
+  {
+   "match": "cefoxitin",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": true
+  },
+  {
+   "match": "ceftriaxone",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "cefazolin",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "cefpodoxime",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "cephalexin",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "azithromyc",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "doxycycline",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "sulfameth",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "ampicillin",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "amoxicillin",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "penicillin",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "nitrofurantoin",
+   "exclude": "urinary antiseptic, not empirical sepsis therapy"
+  },
+  {
+   "match": "fluconazole",
+   "exclude": "antifungal (checked separately: no empirical antifungal)",
+   "antifungal": true
+  },
+  {
+   "match": "micafungin",
+   "exclude": "antifungal",
+   "antifungal": true
+  },
+  {
+   "match": "acyclovir",
+   "exclude": "antiviral"
+  },
+  {
+   "match": "valacyclovir",
+   "exclude": "antiviral"
+  },
+  {
+   "match": "oxymetazoline",
+   "exclude": "nasal decongestant, extraction error"
+  },
+  {
+   "match": "doxylamine",
+   "exclude": "antiemetic, extraction error"
+  },
+  {
+   "match": "neomycin-bacitrac",
+   "exclude": "topical"
+  },
+  {
+   "match": "erythromycin",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "dicloxacillin",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "cefdinir",
+   "mrsa": false,
+   "antipseudomonal": false,
+   "anaerobic": false
+  },
+  {
+   "match": "fosfomycin",
+   "exclude": "oral urinary agent, not empirical sepsis therapy"
+  },
+  {
+   "match": "pramoxine",
+   "exclude": "topical anaesthetic, extraction error"
+  }
+ ]
+}

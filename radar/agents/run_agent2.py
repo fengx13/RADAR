@@ -18,16 +18,15 @@ Engineering pattern follows Agent 1:
   6. final output       : accumulated workup decisions
 
 Usage:
-    python radar/agents/run_agent2.py --infile agent2_synthetic_cases.json --dry-run
+    python agents/run_agent2.py --infile agent2_synthetic_cases.json --dry-run
 
 Real model:
-    python radar/agents/run_agent2.py \
+    python agents/run_agent2.py \
         --infile agent2_cases.json \
-        --model gpt-5-mini
+        --model claude-sonnet-5-5
 """
 
 from __future__ import annotations
-from radar import paths
 
 import argparse
 import json
@@ -37,10 +36,16 @@ import re
 import sys
 import time
 
+from radar.common import output_brevity
+from radar.common.prompt_view import prompt_view
 from radar.common import parallel
 from radar.common import model_usage
 
 from radar.common.integration_schema import strip_inference_forbidden
+from radar.common import paths
+from radar.common.guideline_library import extra_statements
+from radar.common.confidence import check_and_label
+from radar.common import minimum_evidence
 
 
 # ---------------------------------------------------------------------
@@ -60,6 +65,8 @@ STMTS = {
         STATEMENTS_PATH.read_text(encoding="utf-8")
     )
 }
+# Non-SSC guidelines (KDIGO 2012 AKI, ...), see common/guideline_library.py.
+STMTS.update(extra_statements())
 
 
 # ---------------------------------------------------------------------
@@ -135,9 +142,10 @@ Return ONE JSON object and nothing else:
     }
   ],
   "missing_information": ["..."],
-  "confidence": "low" | "moderate" | "high"
+  "confidence_pct": <integer 0-100: your probability that an expert clinician reviewing the same information would judge this answer correct>
 }
 """.strip()
+SYSTEM += output_brevity.RULE  # PY-181
 
 
 # ---------------------------------------------------------------------
@@ -160,6 +168,9 @@ def materials(node: dict) -> str:
 
         if s.get("certainty"):
             head += f", {s['certainty']} certainty"
+
+        if s.get("source"):
+            head += f" — {s['source']}"
 
         head += ")"
 
@@ -188,12 +199,15 @@ def patient_input(case: dict) -> dict:
 def upstream_recognition_context(case: dict) -> dict:
     """Whitelist Agent 1 outputs; ESRP and other upstream internals stay excluded."""
     source = strip_inference_forbidden(case.get("agent1_context") or {})
-    return {
+    context = {
         "tier": source.get("tier"),
         "shock_concern": source.get("shock_concern"),
         "decision_time": source.get("decision_time", "T0"),
         "provenance": source.get("provenance", "unavailable"),
     }
+    if "leading_alternative" in source:   # only when the run passes it (PY-162)
+        context["leading_alternative"] = source["leading_alternative"]
+    return context
 
 
 def user_prompt(node: dict, case: dict, materials_text: str) -> str:
@@ -207,9 +221,9 @@ def user_prompt(node: dict, case: dict, materials_text: str) -> str:
         + "=" * 60
         + "\n"
         + json.dumps(
-            patient_input(case),
+            prompt_view(patient_input(case)),  # PY-186: no bookkeeping metadata
             ensure_ascii=False,
-            indent=1
+            separators=(",", ":"),  # PY-185: compact
         )
         + "\n\n"
         + "UPSTREAM AGENT 1 RECOGNITION CONTEXT\n"
@@ -222,7 +236,7 @@ def user_prompt(node: dict, case: dict, materials_text: str) -> str:
             "indicated, or indeterminate. It does not override direct patient evidence "
             "or guideline scope.\n"
         )
-        + json.dumps(upstream_recognition_context(case), ensure_ascii=False, indent=1)
+        + json.dumps(upstream_recognition_context(case), ensure_ascii=False)
         + "\n\n"
         + "WORKUP CATEGORY\n"
         + "=" * 60
@@ -255,6 +269,22 @@ def normalise(text: str) -> str:
     )
 
     return re.sub(r"\s+", " ", text).strip().lower()
+
+
+def normalize_statement_ids(candidate, node):
+    """PY-215 (Yana, 2026-11-11): the model sometimes writes "stmt_" in front of a non-SSC statement id
+    (e.g. "stmt_nice_ng253_1_11_2"). When the id without that prefix is in this node's scope, use it and keep
+    what was written in statement_id_as_written. Any other id is left for V2 to reject."""
+    if not isinstance(candidate, dict):
+        return candidate
+    scope = set(node.get("scope") or [])
+    for field in ("supporting_evidence", "opposing_evidence"):
+        for ev in candidate.get(field) or []:
+            sid = ev.get("statement_id") if isinstance(ev, dict) else None
+            if isinstance(sid, str) and sid not in scope and sid.startswith("stmt_") and sid[5:] in scope:
+                ev["statement_id_as_written"] = sid
+                ev["statement_id"] = sid[5:]
+    return candidate
 
 
 def validate(reply: dict, node: dict, materials_text: str):
@@ -293,16 +323,7 @@ def validate(reply: dict, node: dict, materials_text: str):
                 f"schema_missing_field:{field}"
             )
 
-    confidence = reply.get("confidence")
-
-    if confidence not in {
-        "low",
-        "moderate",
-        "high",
-    }:
-        failures.append(
-            f"schema_invalid_confidence:{confidence!r}"
-        )
+    failures += check_and_label(reply)
 
     scope = set(node["scope"])
     # haystack = normalise(materials_text)
@@ -596,7 +617,7 @@ def stub(node: dict, case: dict):
             if answer == "indeterminate"
             else []
         ),
-        "confidence": "low",
+        "confidence_pct": 50,
     }
 
     return json.dumps(
@@ -706,6 +727,178 @@ def accumulate(
 # graph walk
 # ---------------------------------------------------------------------
 
+def w1_code_decision(node_id: str, case: dict):
+    """PY-175 (ISSUES A2-1): Agent 1 tier unlikely but R1 (evidence to suspect infection) indeterminate ->
+    W1 blood cultures is indeterminate (left to the clinician), not "not indicated". No model call."""
+    if node_id != "W1":
+        return None
+    ctx = case.get("agent1_context") or {}
+    if ctx.get("tier") != "unlikely_sepsis" or case.get("agent1_infection_evidence") != "indeterminate":
+        return None
+    return {"answer": "indeterminate", "supporting_evidence": [], "opposing_evidence": [],
+            "missing_information": ["Agent 1 could not decide whether infection is suspected (R1 indeterminate); "
+                                    "the clinician decides on blood cultures."],
+            "confidence_pct": None, "decided_by": "code_unlikely_tier_r1_indeterminate"}
+
+
+# PY-210 (Yana, 2026-11-10, after clinician review by Dave): W6 12-lead ECG, decided in code.
+# The sepsis guidelines (SSC 2026, NICE NG253) make no ECG recommendation. Triggers: the scoped ACS 2025 /
+# HF 2022 / stroke 2026 recommendations, the clinician panel rule (age >= 65 with triage hypotension) and
+# observed ED practice (graph node W6 practice_rule). No trigger -> not_indicated (left to the clinician).
+ECG_TRIGGERS = (
+    ("acs2025::3_1_2_1", "acute coronary syndrome (chest pain or pressure)",
+     re.compile(r"chest\s*(pain|pressure|tight|discomfort)|angina|\bcp\b", re.I)),
+    ("stroke2026::3_3_1", "stroke (stroke-like symptoms)",
+     re.compile(r"stroke|\bcva\b|\btia\b|slurred|facial droop|aphasia|hemipar|hemipleg", re.I)),
+    ("hf2022::4_1_1_3", "heart failure (named in the complaint)",
+     re.compile(r"heart failure|\bchf\b", re.I)),
+)
+ECG_DYSPNEA = re.compile(r"dyspn|short(ness)?\s*of\s*breath|\bsob\b|difficulty breathing", re.I)
+ECG_HF_HISTORY = re.compile(r"heart failure|\bchf\b|hfref|hfpef|cardiomyopathy", re.I)
+ECG_PRACTICE_COMPLAINTS = (
+    ("syncope, presyncope or dizziness",
+     re.compile(r"syncop|faint|passed out|presyncop|near.?syncop|dizz|lighthead|\bloc\b", re.I)),
+    ("palpitations", re.compile(r"palpitat|irregular heart|racing heart|heart racing", re.I)),
+    ("shortness of breath", ECG_DYSPNEA),
+)
+ECG_WEAK = re.compile(r"weak|fatigue|malaise|altered|confus|letharg|ams\b|mental status|unrespons", re.I)
+ECG_ARRHYTHMIA = re.compile(r"atrial fib|afib|a-fib|flutter|arrhythm|pacemaker|\bicd\b|heart block|svt|"
+                            r"ventricular tachy", re.I)
+ECG_DONE = {"ordered", "collected", "completed", "resulted", "done", "already_addressed"}
+ECG_CLINICIAN_SOURCE = "clinician panel rule (Dave, 2026-11-10)"
+ECG_PRACTICE_SOURCE = "observed ED practice (graph node W6 practice_rule)"
+
+
+def _ecg_evidence(sid, implication):
+    return {"statement_id": sid, "quote": STMTS[sid]["statement"], "implication": implication}
+
+
+def _ecg_rule(source, implication):
+    return {"statement_id": None, "quote": None, "source": source, "implication": implication}
+
+
+def w6_ecg_code_decision(node_id: str, case: dict):
+    """PY-210: W6 12-lead ECG answered in code from T0 information. Returns None for other nodes."""
+    if node_id != "W6":
+        return None
+    reply = {"supporting_evidence": [], "opposing_evidence": [], "missing_information": [],
+             "confidence_pct": None}
+    status = get_investigation_status(case, "ecg_12_lead")
+    if isinstance(status, str) and status.strip().lower() in ECG_DONE:
+        return dict(reply, answer="already_addressed", decided_by="code_ecg_already_addressed")
+    t0 = patient_input(case)
+    complaint = str(t0.get("chief_complaint") or "")
+    history = " ".join(str(x) for x in t0.get("comorbidities") or []) + " " + json.dumps(
+        (t0.get("prior_history") or {}).get("problem_list") or [], ensure_ascii=False)
+    support = [_ecg_evidence(sid, f"Chief complaint suggests {label}: ECG now.")
+               for sid, label, pattern in ECG_TRIGGERS if pattern.search(complaint)]
+    if (not any(e["statement_id"] == "hf2022::4_1_1_3" for e in support)
+            and ECG_DYSPNEA.search(complaint) and ECG_HF_HISTORY.search(history)):
+        support.append(_ecg_evidence("hf2022::4_1_1_3",
+                                     "Shortness of breath with known heart failure (possible heart failure "
+                                     "presentation): ECG now."))
+    age = t0.get("age")
+    vitals = t0.get("triage_vitals") or {}
+    sbp, dbp, hr = vitals.get("sbp"), vitals.get("dbp"), vitals.get("heart_rate")
+    map_now = vitals.get("map")
+    if map_now is None and sbp is not None and dbp is not None:
+        map_now = (sbp + 2 * dbp) / 3
+    hypotension = (sbp is not None and sbp < 90) or (map_now is not None and map_now < 65)
+    if age is not None and age >= 65 and hypotension:
+        support.append(_ecg_rule(ECG_CLINICIAN_SOURCE, "Age 65 or older with hypotension at triage "
+                                                       "(systolic < 90 or MAP < 65): ECG at triage."))
+    elif hypotension:
+        support.append(_ecg_rule(ECG_PRACTICE_SOURCE, "Hypotension at triage (systolic < 90 or MAP < 65): ECG now."))
+    if not any(e["statement_id"] for e in support):     # practice complaints only when no guideline trigger
+        support += [_ecg_rule(ECG_PRACTICE_SOURCE, f"Chief complaint of {label}: ECG now.")
+                    for label, pattern in ECG_PRACTICE_COMPLAINTS if pattern.search(complaint)]
+    if hr is not None and (hr >= 120 or hr < 50):
+        support.append(_ecg_rule(ECG_PRACTICE_SOURCE, f"Heart rate {hr}/min at triage (>= 120 or < 50): ECG now."))
+    if ECG_ARRHYTHMIA.search(history):
+        support.append(_ecg_rule(ECG_PRACTICE_SOURCE, "Known arrhythmia or pacemaker: ECG now."))
+    if age is not None and age >= 65 and ECG_WEAK.search(complaint):
+        support.append(_ecg_rule(ECG_PRACTICE_SOURCE, "Age 65 or older with weakness, fatigue or confusion: ECG now."))
+    if support:
+        return dict(reply, answer="recommend", supporting_evidence=support, decided_by="code_ecg_trigger")
+    missing = []
+    if sbp is None and map_now is None and hr is None:
+        missing.append("triage vital signs (blood pressure, heart rate)")
+    if age is None and ECG_WEAK.search(complaint):
+        missing.append("age")
+    if missing:
+        return dict(reply, answer="indeterminate", decided_by="code_ecg_missing_input",
+                    missing_information=[f"{m} (needed for the ECG triggers)" for m in missing])
+    return dict(reply, answer="not_indicated", decided_by="code_ecg_no_trigger",
+                opposing_evidence=[_ecg_rule(None, "No ECG trigger at T0 (no cardiac, stroke, syncope or "
+                                                   "breathing complaint; no hypotension or abnormal heart rate; "
+                                                   "no known arrhythmia). Left to the clinician.")])
+
+
+# PY-214 (Yana, 2026-11-11, clinician review: Mike): W7 bedside cardiac/IVC ultrasound and W8 aortic imaging,
+# decided in code from T0 information. W7: SSC statement 49 (dynamic measures to guide fluids) + Mike;
+# W8: Mike only (no guideline in the knowledge graph covers abdominal aortic aneurysm).
+POCUS_DONE = ECG_DONE
+AAA_COMPLAINT = re.compile(r"syncop|faint|passed out|presyncop|near.?syncop|dizz|lighthead|abd|belly|back pain|"
+                           r"flank|\bloc\b", re.I)
+MIKE_SOURCE = "clinician panel rule (Mike, 2026-11-10)"
+
+
+def _t0_hypotension(t0):
+    v = t0.get("triage_vitals") or {}
+    sbp, dbp, m = v.get("sbp"), v.get("dbp"), v.get("map")
+    if m is None and sbp is not None and dbp is not None:
+        m = (sbp + 2 * dbp) / 3
+    if (sbp is not None and sbp < 90) or (m is not None and m < 65):
+        return True, m, sbp
+    if sbp is None and m is None:
+        return None, m, sbp
+    return False, m, sbp
+
+
+def w78_code_decision(node_id: str, case: dict):
+    """PY-214: W7 / W8 answered in code. Returns None for other nodes."""
+    if node_id not in ("W7", "W8"):
+        return None
+    item = "pocus_cardiac_ivc" if node_id == "W7" else "aortic_imaging"
+    reply = {"supporting_evidence": [], "opposing_evidence": [], "missing_information": [], "confidence_pct": None}
+    status = get_investigation_status(case, item)
+    if isinstance(status, str) and status.strip().lower() in POCUS_DONE:
+        return dict(reply, answer="already_addressed", decided_by="code_already_addressed")
+    t0 = patient_input(case)
+    hypo, m, sbp = _t0_hypotension(t0)
+    bp = f"systolic {sbp}" if sbp is not None else ""
+    bp += (", " if bp and m is not None else "") + (f"MAP {m:.0f}" if m is not None else "")
+    if node_id == "W7":
+        shock = (case.get("agent1_context") or {}).get("shock_concern") not in (None, False, "no")
+        if hypo or shock:
+            finding = f"Hypotension at triage ({bp})" if hypo else "Agent 1 shock concern"
+            return dict(reply, answer="recommend", decided_by="code_hypotension_or_shock", supporting_evidence=[
+                {"statement_id": "stmt_049", "quote": STMTS["stmt_049"]["statement"],
+                 "implication": f"{finding}: bedside cardiac and IVC ultrasound now to assess volume status and "
+                                "cardiac function and guide fluids."},
+                {"statement_id": None, "quote": None, "source": MIKE_SOURCE,
+                 "implication": "Cardiac and IVC ultrasound to assess fluid status."}])
+        if hypo is None:
+            return dict(reply, answer="indeterminate", decided_by="code_missing_input",
+                        missing_information=["triage blood pressure (needed for the ultrasound trigger)"])
+        return dict(reply, answer="not_indicated", decided_by="code_no_trigger")
+    complaint = str(t0.get("chief_complaint") or "")
+    age = t0.get("age")
+    if not AAA_COMPLAINT.search(complaint):
+        return dict(reply, answer="not_indicated", decided_by="code_no_trigger")
+    if age is None or hypo is None:
+        return dict(reply, answer="indeterminate", decided_by="code_missing_input",
+                    missing_information=[x for x, miss in (("age", age is None), ("triage blood pressure", hypo is None))
+                                         if miss])
+    if age >= 60 and hypo:
+        return dict(reply, answer="recommend", decided_by="code_clinician_rule", supporting_evidence=[
+            {"statement_id": None, "quote": None, "source": MIKE_SOURCE,
+             "implication": f"Age {age} with hypotension at triage ({bp}) and a complaint of syncope, dizziness or "
+                            "abdominal/back/flank pain: image the abdominal aorta now (bedside ultrasound) for a "
+                            "possible abdominal aortic aneurysm."}])
+    return dict(reply, answer="not_indicated", decided_by="code_no_trigger")
+
+
 def run_case(
     case: dict,
     client,
@@ -761,6 +954,21 @@ def run_case(
             2,
         )
 
+        # Minimum-evidence pre-check (docs/MINIMUM_EVIDENCE.md): unknown required item ->
+        # indeterminate without a model call.
+        missing_evidence = minimum_evidence.missing("A2", node_id, case)
+        if missing_evidence:
+            reply = minimum_evidence.indeterminate_reply(missing_evidence)
+            max_attempts = 0
+        code_reply = None if missing_evidence else (w1_code_decision(node_id, case)
+                                                    or w6_ecg_code_decision(node_id, case)    # PY-210
+                                                    or w78_code_decision(node_id, case))      # PY-214
+        if code_reply is not None:
+            reply = code_reply
+            max_attempts = 0
+            attempts.append({"attempt": 0, "ok": True, "failures": [], "raw": None,
+                             "source": code_reply["decided_by"]})
+
         for attempt in range(
             max_attempts
         ):
@@ -804,7 +1012,7 @@ def run_case(
 
             tokens += tok or 0
 
-            candidate = parse_json(raw)
+            candidate = normalize_statement_ids(parse_json(raw), node)   # PY-215
 
             if candidate is None:
 
@@ -851,6 +1059,8 @@ def run_case(
             "tokens": tokens,
             "upstream_recognition": upstream_recognition_context(case),
         }
+        if missing_evidence:
+            step["minimum_evidence_missing"] = missing_evidence
 
         # second failure => whole Agent 2 abstains
         if reply is None:
@@ -1020,7 +1230,7 @@ def main():
 
     parser.add_argument(
         "--model",
-        default="gpt-5-mini",
+        default="claude-sonnet-5-5",
     )
 
     parser.add_argument(

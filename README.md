@@ -1,21 +1,66 @@
 # RADAR
 
-Guideline-grounded multi-agent decision support for the emergency-department sepsis pathway.
+RADAR is a research system for the emergency-department sepsis pathway. Four agents handle recognition, test selection, treatment and disposition. The replay releases recorded evidence at its available time. **Not for clinical use.**
 
-▶ **Interactive demo: https://fengx13.github.io/RADAR/** — three synthetic patients, four agents, replayed over six hours; switch models in the top-right corner.
+[Interactive demo](https://fengx13.github.io/RADAR/) · [Clinician review](https://fengx13.github.io/RADAR/review/) · [Guideline graphs](https://fengx13.github.io/RADAR/kg/)
 
-**Clinician review page: https://fengx13.github.io/RADAR/review/** — five simulated patients; a clinician manages each one alone, then with RADAR's card.
+## Install and run offline
 
-**Knowledge graph: https://fengx13.github.io/RADAR/kg/** — the guideline decision graphs the agents walk.
+Use Python 3.10 or newer. From a fresh checkout, activate a virtual environment and install the package:
 
-**Clinician review results (team only): https://docs.google.com/spreadsheets/d/19J6xijyiNoPI5qwC7lVNxqYGCETuKumBaO_XHumJDmE/edit?gid=0#gid=0** — the Google Sheet that receives the clinicians' submissions; access is restricted to the study team.
+```sh
+python -m venv .venv
+# macOS/Linux: source .venv/bin/activate
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
+python -m pip install .
+radar demo --out RADAR_output/demo.json
+```
 
-**What it is.** Four agents (Recognize → Assay → Act → Route) answer fixed questions from frozen decision graphs built from SSC 2026 and Sepsis-3; code walks the graphs, binds verbatim guideline quotes and validates every reply. The model never sees future data: each checkpoint (triage, 0.5 / 1 / 3 / 6 h) is replayed with only what was available then.
+The command also works as `python -m radar demo --out RADAR_output/demo.json` outside the checkout. It runs eight bundled synthetic cases with fixed replies, no model weights, API key or network calls. Four finish with a disposition; two are not ready for treatment assessment, one abstains and one deliberately fails input validation. In the JSON, inspect `results[].checkpoints`, `status`, `stopped_at` and `stop_reason`. The demo uses the supplemental excerpts already shown in the [public knowledge graph](https://fengx13.github.io/RADAR/kg/), not full guideline collections. `meta.release` records the reference edition and the `synthetic_stub` mode. Outputs do not overwrite existing files.
 
-**Install** `pip install -e .` (Python ≥ 3.10) · **Run the tests** `pytest` (synthetic fixtures only, no API calls) · **Run on your own cases** `radar/scripts/1_build_input.sh` … `4_score.sh`; model key in `.env` as `OPENAI_API_KEY`; inputs and outputs stay outside the repository (`radar/paths.py`).
+## Run with site models
 
-**Data.** No patient data are included. The evaluation used MIMIC-IV-ED and MC-MED under PhysioNet credentialed access; apply there to reproduce.
+The study pathway uses **Claude Haiku** (`claude-haiku-5-5`, Anthropic Messages). It enables risk assistance, early reassessment, continued reassessment after the first disposition, and the antimicrobial timing subgroups. MIMIC and MC-MED use **separate fitted artifacts**. The MIMIC configuration declares oxygen requirement and ED fluids unavailable from that source. The web demo's historical Sonnet and Luna examples are not this configuration.
 
-**Demo results.** Claude Sonnet 5.5 and GPT-6 Luna on 108 synthetic scenarios written for the demo (not real patients, not a clinical validation).
+Supply an authorized longitudinal input JSON (one case, a list, or an object with `cases` and optional `defaults`). Each visit needs a unique `case_id`, `t0_state` and the longitudinal inputs expected by the runner. The bundled examples illustrate the structure; their engineered replies are only used in dry runs. The final pathway operates on recorded EHR history; it does not require a Patient interview.
 
-**Team** Yanwei (Yana) Jin, Xiaodong (Sheldon) Huang, Hema Chandu · Dr. Feng Xie's Lab · **Not for clinical use.**
+Obtain the **trusted, site-matched** files and their checksums through the appropriate project channel. Fitted files, patient records and case-level predictions do not ship with this package. A maintainer's site manifest has the following form (replace placeholders with the supplied SHA-256 values and actual relative filenames):
+
+```json
+{
+  "site": "mimic",
+  "artifacts": {
+    "sepsis": {"file": "mimic_mac.pkl", "sha256": "..."},
+    "infection": {"file": "infection_mimic_mac.pkl", "sha256": "..."},
+    "icu": {"file": "icu_mimic_mac.pkl", "sha256": "..."},
+    "score": {"file": "radar_score_mimic_mac.pkl", "sha256": "..."},
+    "confidence": {"file": "confidence_mimic_mac.pkl", "sha256": "..."}
+  },
+  "disposition": null
+}
+```
+
+`disposition: null` explicitly disables the separate triage-prediction lookup; use it **only for a run that did not use that lookup**. For a run that did, supply `{"decision": {"file": "triage/decision.json", "sha256": "..."}, "predictions": [{"file": "triage/triage_predictions_cohort100.json", "sha256": "..."}]}` instead. The complete selected-site lookup must cover the supplied visit IDs. Match this setting to the source run, not to a desired disposition. For Stanford, use `--site mcmed` and the matching files. Follow the fitting environment's NumPy and scikit-learn versions. Pickle files can execute code; use only artifacts from a trusted source, never files obtained with an unverified manifest.
+
+Set `RADAR_GUIDELINE_DIR` to the complete `knowledge/parsed` directory from the study revision, including its remarks and table notes. The package checks it against the recorded hashes. A site run cannot use the shorter public excerpts.
+
+```sh
+export RADAR_GUIDELINE_DIR=/approved/Sepsis-ED-Agent/knowledge/parsed
+# PowerShell: $env:RADAR_GUIDELINE_DIR = 'C:\approved\Sepsis-ED-Agent\knowledge\parsed'
+radar check --site mimic --input /approved/cases.json --models /approved/models/site-manifest.json
+# Only in an authorized environment, with ANTHROPIC_API_KEY set:
+radar run --site mimic --input /approved/cases.json --models /approved/models/site-manifest.json --out RADAR_output/run.json --allow-api
+```
+
+`check` runs locally: it checks the installed policy, input structure, file hashes, estimator targets and checkpoint coverage without contacting a provider. It does not certify data permissions or model-service entitlement. `run` makes paid requests. Never send controlled data without authorization for that endpoint. The output retains the pathway, stop reason, model usage and a fitted recommendation card per eligible visit. The pathway source revision, card revision and artifact hashes are recorded in `meta.release`. The clinical run was recorded at `3e2a122`; later score and confidence presentation is from `5ecf12d`. Installing the code alone does not reproduce the 200 evaluation visits.
+
+## Development
+
+```sh
+python -m pip install ".[test]"
+python -m pytest radar/tests -q
+```
+
+The paper's evaluation uses credentialed MIMIC-IV-ED and MC-MED data, not the synthetic fixture. Do not place patient-level inputs, outputs, fitted artifacts, API keys or original guideline PDFs in Git.
+
+Yanwei (Yana) Jin, Xiaodong (Sheldon) Huang and Hema Chandu · Dr. Feng Xie's Lab.

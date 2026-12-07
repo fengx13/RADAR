@@ -27,14 +27,14 @@
       "agent2": {"workup_recommendation": {}},
       "workup_state": {"pending_workup": []},
       "agent3": {"treatment_recommendation": {}},
-      "treatment_state": {"ongoing_treatment": ["antimicrobials", "fluids"], "treatment_response_flag": "worsening"},
+      "treatment_state": {"status": "valid", "antimicrobials": {"status": "active", "active": true}, "fluids": {"status": "active", "active": true}, "vasopressors": {"status": "unavailable"}, "respiratory_support": {"status": "unavailable"}, "ongoing_treatment": ["antimicrobials", "fluids"], "treatment_response_flag": "worsening"},
       "evaluation_only": {
         "expected_mock_terminal": "T_WARD",
         "expected_mock_nodes": ["D1", "D2"],
         "provenance": [
           "tests/fixtures/agent4_dryrun_cases.json:A4_DRY_DISCHARGE baseline measurements",
           "tests/fixtures/pipeline_synthetic_cases.json:PIPE_WARD ongoing antimicrobials/fluids and worsening response",
-          "03_Agent/test_agent4.py:base_payload possible_sepsis stub"
+          "tests/test_agent4.py:base_payload possible_sepsis stub"
         ],
         "clinical_gold_label": false,
         "review_focus": "Assess whether ongoing treatment plus worsening response justifies inpatient care rather than observation. This engineering target is not an adjudicated disposition."
@@ -67,14 +67,14 @@
       "agent2": {"workup_recommendation": {}},
       "workup_state": {"pending_workup": ["repeat_lactate"]},
       "agent3": {"treatment_recommendation": {}},
-      "treatment_state": {"ongoing_treatment": [], "treatment_response_flag": "pending"},
+      "treatment_state": {"status": "valid", "antimicrobials": {"status": "unavailable"}, "fluids": {"status": "unavailable"}, "vasopressors": {"status": "unavailable"}, "respiratory_support": {"status": "unavailable"}, "ongoing_treatment": [], "treatment_response_flag": "pending"},
       "evaluation_only": {
         "expected_mock_terminal": "T_OBSERVATION",
         "expected_mock_nodes": ["D1", "D2", "D3"],
         "provenance": [
           "tests/fixtures/agent4_dryrun_cases.json:A4_DRY_DISCHARGE baseline measurements",
           "tests/fixtures/pipeline_synthetic_cases.json:PIPE_OBSERVATION pending response and repeat-lactate mock",
-          "03_Agent/test_agent4.py:TestAgent4OutputAndEvaluation.test_valid_direct_d3_observation_requires_decision_changing_basis"
+          "tests/test_agent4.py:TestAgent4OutputAndEvaluation.test_valid_direct_d3_observation_requires_decision_changing_basis"
         ],
         "clinical_gold_label": false,
         "review_focus": "Pending alone is not an observation indication. Review the actual decision-changing counterfactual; a valid insufficient_evidence route at D2 is possible. No pending result or response is fabricated."

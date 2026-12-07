@@ -17,9 +17,9 @@ Expansion rules, in order:
                               that recommend AGAINST X. This is the branch partner, and
                               it is the rule a similarity search cannot express.
 """
-from radar import paths
 import json, pathlib, sys
 from collections import defaultdict
+from radar.common import paths
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(errors="backslashreplace")

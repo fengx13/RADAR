@@ -1,0 +1,62 @@
+[
+  {
+    "id": "pe2026::3_1_1_1",
+    "guideline": "2026 AHA/ACC Acute Pulmonary Embolism",
+    "number": 1,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "A",
+    "section": "3.1.1",
+    "recommendation": "In patients presenting with symptoms suggestive of acute PE, a targeted history and comprehensive physical examination is recommended to assist in determining the clinical pretest probability of acute PE."
+  },
+  {
+    "id": "pe2026::3_1_1_2",
+    "guideline": "2026 AHA/ACC Acute Pulmonary Embolism",
+    "number": 2,
+    "kind": "recommendation",
+    "cor": "2a",
+    "loe": "B-R",
+    "section": "3.1.1",
+    "recommendation": "In adult patients undergoing evaluation for PE and who have a low or intermediate clinical probability of PE (<50%) by risk assessment, an age-adjusted D-dimer value below the threshold (age × 10 μg/L for fibrinogen equivalent units assays) effectively excludes PE and the need for imaging."
+  },
+  {
+    "id": "pe2026::3_1_2_1",
+    "guideline": "2026 AHA/ACC Acute Pulmonary Embolism",
+    "number": 1,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "A",
+    "section": "3.1.2",
+    "recommendation": "In patients presenting with symptoms and signs suggestive of acute PE, imaging is recommended for those who are deemed high probability (>50% probability of PE) by a validated clinic risk prediction score or an elevated D-dimer level in order to confirm or exclude PE."
+  },
+  {
+    "id": "pe2026::3_1_2_2",
+    "guideline": "2026 AHA/ACC Acute Pulmonary Embolism",
+    "number": 2,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "A",
+    "section": "3.1.2",
+    "recommendation": "In patients undergoing imaging evaluation for suspected PE, a positive CTPA or high probability ventilation/perfusion (V/Q) scan is sufficient to diagnose PE."
+  },
+  {
+    "id": "pe2026::3_1_2_3",
+    "guideline": "2026 AHA/ACC Acute Pulmonary Embolism",
+    "number": 3,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "B-R",
+    "section": "3.1.2",
+    "recommendation": "In patients undergoing imaging evaluation, a CTPA is recommended in preference to a V/Q scan to confirm the diagnosis of acute PE."
+  },
+  {
+    "id": "pe2026::3_1_2_9",
+    "guideline": "2026 AHA/ACC Acute Pulmonary Embolism",
+    "number": 9,
+    "kind": "recommendation",
+    "cor": "3: No Benefit",
+    "loe": "B-NR",
+    "section": "3.1.2",
+    "recommendation": "In patients with suspected acute PE, an echocardiogram is not recommended to confirm or refute the diagnosis of PE."
+  }
+]

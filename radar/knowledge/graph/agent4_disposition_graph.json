@@ -148,7 +148,6 @@
     "insufficient_evidence"
    ],
    "blockable_fields": [
-    "patient_state.labs.culture_result",
     "patient_state.labs.lactate_repeat",
     "patient_state.labs.imaging_result",
     "patient_state.treatment_response",
@@ -184,7 +183,6 @@
     "patient_state.oxygen_requirement",
     "patient_state.labs.lactate_initial",
     "patient_state.labs.lactate_repeat",
-    "patient_state.labs.culture_result",
     "patient_state.labs.imaging_result",
     "patient_state.treatment_response",
     "patient_state.vitals_trend",

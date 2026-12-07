@@ -243,7 +243,7 @@
       "case_id": "PIPE_WARD",
       "engineering_mocks": {
         "agent1_t1": {"R1": "yes", "R2": "yes", "R3a": "alternative_less_likely", "R4": "no"},
-        "agent3": {"TX1": "within_1h", "TX2": "give", "TX3": "start", "TX4": "target_65"},
+        "agent3": {"TX1": "within_1h", "TX2": "give", "TX3": "hold", "TX4": "target_65"},
         "agent4": {
           "D2": {"answer": "yes", "key_reasons": [{"field": "treatment_state.ongoing_treatment", "detail": "synthetic ongoing inpatient treatment"}], "unresolved_risks": [], "missing_information": [], "escalation_trigger": null, "observation_basis": null, "blocking": []}
         }

@@ -1,0 +1,56 @@
+[
+  {
+    "id": "kdigo_aki_2_1_1",
+    "grades": [
+      "Not Graded"
+    ],
+    "number": "2.1.1",
+    "lead_in_only": false,
+    "statement": "AKI is defined as any of the following (Not Graded): • Increase in SCr by ≥0.3 mg/dl (≥26.5 μmol/l) within 48 hours; or • Increase in SCr to ≥1.5 times baseline, which is known or presumed to have occurred within the prior 7 days; or • Urine volume <0.5 ml/kg/h for 6 hours."
+  },
+  {
+    "id": "kdigo_aki_2_1_2",
+    "grades": [
+      "Not Graded"
+    ],
+    "number": "2.1.2",
+    "lead_in_only": false,
+    "statement": "AKI is staged for severity according to the following criteria (Table 2). (Not Graded)"
+  },
+  {
+    "id": "kdigo_aki_2_3_1",
+    "grades": [
+      "Not Graded"
+    ],
+    "number": "2.3.1",
+    "lead_in_only": false,
+    "statement": "Evaluate patients with AKI promptly to determine the cause, with special attention to reversible causes. (Not Graded)"
+  },
+  {
+    "id": "kdigo_aki_3_1_1",
+    "grades": [
+      "2B"
+    ],
+    "number": "3.1.1",
+    "lead_in_only": false,
+    "statement": "In the absence of hemorrhagic shock, we suggest using isotonic crystalloids rather than colloids (albumin or starches) as initial management for expansion of intravascular volume in patients at risk for AKI or with AKI. (2B)"
+  },
+  {
+    "id": "kdigo_aki_3_1_2",
+    "grades": [
+      "1C"
+    ],
+    "number": "3.1.2",
+    "lead_in_only": false,
+    "statement": "We recommend the use of vasopressors in conjunction with fluids in patients with vasomotor shock with, or at risk for, AKI. (1C)"
+  },
+  {
+    "id": "kdigo_aki_3_5_1",
+    "grades": [
+      "1A"
+    ],
+    "number": "3.5.1",
+    "lead_in_only": false,
+    "statement": "We recommend not using low-dose dopamine to prevent or treat AKI. (1A)"
+  }
+]

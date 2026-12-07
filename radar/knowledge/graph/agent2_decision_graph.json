@@ -1,6 +1,6 @@
 {
   "agent": "agent2_workup",
-  "version": "0.1",
+  "version": "0.2",
 
   "decision_time": "T0 — after Agent 1 recognition and before ordered investigation results return",
 
@@ -13,7 +13,7 @@
   "design_notes": [
     "Agent 2 performs diagnostic workup planning at T0.",
     "Agent 2 uses a sequential accumulation graph rather than a mutually exclusive branching classification graph.",
-    "All four workup nodes are evaluated for every patient unless the system abstains because of repeated validation failure.",
+    "All ten workup nodes are evaluated for every patient unless the system abstains because of repeated validation failure.",
     "The model may only return one of the allowed_answers at each node.",
     "Each node evaluates exactly one closed-set workup category.",
     "Node decisions accumulate into one final Agent 2 workup plan.",
@@ -27,8 +27,14 @@
   "allowed_items": [
     "blood_cultures",
     "serum_lactate",
+    "sepsis_lab_panel",
+    "urinalysis",
+    "chest_xray",
     "source_imaging_or_sampling",
-    "alternative_diagnosis_testing"
+    "alternative_diagnosis_testing",
+    "ecg_12_lead",
+    "pocus_cardiac_ivc",
+    "aortic_imaging"
   ],
 
   "allowed_answers": [
@@ -40,7 +46,7 @@
 
   "allowed_priorities": [
     "immediate",
-    "this_visit"
+    "before_ed_disposition"
   ],
 
   "entry": "W1",
@@ -68,12 +74,27 @@
       },
 
       "scope": [
-        "stmt_007"
+        "stmt_007",
+        "nice_ng253_1_8_1",
+        "ats_cap2019::Question_2.3",
+        "ats_cap2019::Question_2.4"
       ],
 
-      "scope_source": "Agent 2 design-aligned SSC 2026 scope",
+      "scope_source": "Agent 2 design-aligned SSC 2026 scope; further non-SSC statements (sources in scope_provenance) added 2026-10-21 (PY-150)",
 
       "scope_provenance": {
+        "nice_ng253_1_8_1": [
+          "NICE NG253 suspected sepsis",
+          "For people in hospital who have suspected infections: • start looking for the source of infection (see the section on finding and"
+        ],
+        "ats_cap2019::Question_2.3": [
+          "ATS/IDSA CAP 2019",
+          "We recommend obtaining pretreatment blood cultures in adults with CAP managed in the hospital setting who: are classified as severe CAP"
+        ],
+        "ats_cap2019::Question_2.4": [
+          "ATS/IDSA CAP 2019",
+          "We recommend obtaining pretreatment blood cultures in adults with CAP managed in the hospital setting who: are being empirically treated"
+        ],
         "stmt_007": [
           "supports blood_cultures",
           "collect blood cultures as soon as possible",
@@ -133,19 +154,24 @@
       ],
 
       "transitions": {
-        "recommend": "W3",
-        "already_addressed": "W3",
-        "not_indicated": "W3",
-        "indeterminate": "W3"
+        "recommend": "W5",
+        "already_addressed": "W5",
+        "not_indicated": "W5",
+        "indeterminate": "W5"
       },
 
       "scope": [
-        "stmt_008"
+        "stmt_008",
+        "nice_ng253_1_8_16"
       ],
 
-      "scope_source": "Agent 2 design-aligned SSC 2026 scope",
+      "scope_source": "Agent 2 design-aligned SSC 2026 scope; further non-SSC statements (sources in scope_provenance) added 2026-10-21 (PY-150)",
 
       "scope_provenance": {
+        "nice_ng253_1_8_16": [
+          "NICE NG253 suspected sepsis",
+          "For people aged 16 or over with a medium risk of severe illness or death from sepsis: • carry out a venous blood test, including for: －"
+        ],
         "stmt_008": [
           "supports serum_lactate",
           "initial blood lactate measurement"
@@ -189,12 +215,22 @@
       ]
     },
 
-    "W3": {
-      "title": "Source-directed workup",
+    "W5": {
+      "title": "Sepsis blood test panel",
 
-      "question": "Based only on information available at T0, is additional source-directed imaging or sampling needed to evaluate for a specific anatomical diagnosis or source of infection that may require emergent source control?",
+      "question": "Based only on information available at T0 and the current investigation status, should the sepsis blood test panel be addressed as part of the sepsis diagnostic workup: venous blood gas including glucose and lactate, full blood count, C-reactive protein, urea and electrolytes, creatinine, liver function tests and a clotting screen?",
 
-      "item": "source_imaging_or_sampling",
+      "item": "sepsis_lab_panel",
+
+      "components": [
+        "venous_blood_gas_with_glucose_and_lactate",
+        "full_blood_count",
+        "c_reactive_protein",
+        "urea_and_electrolytes",
+        "creatinine",
+        "liver_function_tests",
+        "clotting_screen"
+      ],
 
       "allowed_answers": [
         "recommend",
@@ -204,22 +240,32 @@
       ],
 
       "transitions": {
-        "recommend": "W4",
-        "already_addressed": "W4",
-        "not_indicated": "W4",
-        "indeterminate": "W4"
+        "recommend": "W3a",
+        "already_addressed": "W3a",
+        "not_indicated": "W3a",
+        "indeterminate": "W3a"
       },
 
       "scope": [
-        "stmt_023"
+        "nice_ng253_1_8_2",
+        "nice_ng253_1_8_16",
+        "nice_ng253_1_8_22"
       ],
 
-      "scope_source": "Agent 2 design-aligned SSC 2026 scope; graph-derived scope manually verified",
+      "scope_source": "Added 2026-10-27 (PY-199, approved by Yana); scope from parsed guideline statements, clinician sign-off pending",
 
       "scope_provenance": {
-        "stmt_023": [
-          "supports source_imaging_or_sampling",
-          "rapid evaluation for a specific anatomical diagnosis or infection source requiring emergent source control"
+        "nice_ng253_1_8_2": [
+          "NICE NG253 suspected sepsis",
+          "For people aged 16 or over who are at high risk of severe illness or death from sepsis: • arrange for a clinician with core competencies in "
+        ],
+        "nice_ng253_1_8_16": [
+          "NICE NG253 suspected sepsis",
+          "For people aged 16 or over with a medium risk of severe illness or death from sepsis: • carry out a venous blood test, including for: － bloo"
+        ],
+        "nice_ng253_1_8_22": [
+          "NICE NG253 suspected sepsis",
+          "For people aged 16 or over at low risk of severe illness or death from sepsis: • arrange for registered health practitioner review within 1 "
         ]
       },
 
@@ -227,7 +273,7 @@
         "recommend": {
           "recommended": true,
           "already_addressed": false,
-          "priority": "this_visit"
+          "priority": "immediate"
         },
 
         "already_addressed": {
@@ -251,6 +297,274 @@
 
       "rules": [
         "Use only information available at T0.",
+        "This node decides whether the panel as a whole should be addressed; it does not choose individual tests.",
+        "Blood cultures and blood lactate are decided in W1 and W2; do not repeat those decisions here.",
+        "Return recommend when the T0 presentation supports blood tests for suspected sepsis and the panel is not already addressed.",
+        "Return already_addressed when the panel is already ordered or collected before or at T0.",
+        "Return not_indicated only when the available T0 information does not support blood tests for suspected sepsis.",
+        "Do not use a laboratory result that becomes available after T0.",
+        "If the need for the panel cannot be determined, return indeterminate."
+      ]
+    },
+
+    "W3a": {
+      "title": "Urinalysis",
+
+      "question": "Based only on information available at T0 and the current investigation status, should urinalysis be addressed to identify the source of infection?",
+
+      "item": "urinalysis",
+
+      "allowed_answers": [
+        "recommend",
+        "already_addressed",
+        "not_indicated",
+        "indeterminate"
+      ],
+
+      "transitions": {
+        "recommend": "W3b",
+        "already_addressed": "W3b",
+        "not_indicated": "W3b",
+        "indeterminate": "W3b"
+      },
+
+      "scope": [
+        "nice_ng253_1_11_2",
+        "nice_ng253_1_11_1"
+      ],
+
+      "scope_source": "Added 2026-10-27 (PY-199, approved by Yana); scope from parsed guideline statements, clinician sign-off pending",
+
+      "scope_provenance": {
+        "nice_ng253_1_11_2": [
+          "NICE NG253 suspected sepsis",
+          "Consider urine analysis and chest X‑ray to identify the source of infection in all people with suspected sepsis. [2016]"
+        ],
+        "nice_ng253_1_11_1": [
+          "NICE NG253 suspected sepsis",
+          "Tailor investigations of the sources of infection to the person's clinical history and to findings from examination. [2016]"
+        ]
+      },
+
+      "decision_mapping": {
+        "recommend": {
+          "recommended": true,
+          "already_addressed": false,
+          "priority": "immediate"
+        },
+
+        "already_addressed": {
+          "recommended": false,
+          "already_addressed": true,
+          "priority": null
+        },
+
+        "not_indicated": {
+          "recommended": false,
+          "already_addressed": false,
+          "priority": null
+        },
+
+        "indeterminate": {
+          "recommended": null,
+          "already_addressed": null,
+          "priority": null
+        }
+      },
+
+      "rules": [
+        "Use only information available at T0.",
+        "Return recommend when infection is suspected and urinalysis is not already addressed.",
+        "Return already_addressed when urinalysis is already ordered or collected before or at T0.",
+        "Return not_indicated only when the available T0 information does not support looking for a source of infection.",
+        "Do not use a urinalysis result that becomes available after T0.",
+        "If the need cannot be determined, return indeterminate."
+      ]
+    },
+
+    "W3b": {
+      "title": "Chest radiography",
+
+      "question": "Based only on information available at T0 and the current investigation status, should chest radiography (or lung ultrasound where appropriate) be addressed to identify the source of infection?",
+
+      "item": "chest_xray",
+
+      "allowed_answers": [
+        "recommend",
+        "already_addressed",
+        "not_indicated",
+        "indeterminate"
+      ],
+
+      "transitions": {
+        "recommend": "W3",
+        "already_addressed": "W3",
+        "not_indicated": "W3",
+        "indeterminate": "W3"
+      },
+
+      "scope": [
+        "nice_ng253_1_11_2",
+        "nice_ng253_1_11_1",
+        "ats_cap2026::Question_1"
+      ],
+
+      "scope_source": "Added 2026-10-27 (PY-199, approved by Yana); scope from parsed guideline statements, clinician sign-off pending",
+
+      "scope_provenance": {
+        "nice_ng253_1_11_2": [
+          "NICE NG253 suspected sepsis",
+          "Consider urine analysis and chest X‑ray to identify the source of infection in all people with suspected sepsis. [2016]"
+        ],
+        "nice_ng253_1_11_1": [
+          "NICE NG253 suspected sepsis",
+          "Tailor investigations of the sources of infection to the person's clinical history and to findings from examination. [2016]"
+        ],
+        "ats_cap2026::Question_1": [
+          "ATS CAP 2026, Question 1",
+          "For adults with suspected CAP, we suggest lung ultrasound is an acceptable diagnostic alternative to chest radiography in medical centers wh"
+        ]
+      },
+
+      "decision_mapping": {
+        "recommend": {
+          "recommended": true,
+          "already_addressed": false,
+          "priority": "immediate"
+        },
+
+        "already_addressed": {
+          "recommended": false,
+          "already_addressed": true,
+          "priority": null
+        },
+
+        "not_indicated": {
+          "recommended": false,
+          "already_addressed": false,
+          "priority": null
+        },
+
+        "indeterminate": {
+          "recommended": null,
+          "already_addressed": null,
+          "priority": null
+        }
+      },
+
+      "rules": [
+        "Use only information available at T0.",
+        "Return recommend when infection is suspected and chest imaging is not already addressed.",
+        "Return already_addressed when chest radiography or lung ultrasound is already ordered or performed before or at T0.",
+        "Return not_indicated only when the available T0 information does not support looking for a source of infection.",
+        "Do not use an imaging result that becomes available after T0.",
+        "If the need cannot be determined, return indeterminate."
+      ]
+    },
+
+    "W3": {
+      "title": "Other source-directed imaging or sampling",
+
+      "question": "Based only on information available at T0, is additional source-directed imaging or sampling, other than urinalysis and chest radiography, needed to evaluate for a specific anatomical diagnosis or source of infection that may require emergent source control?",
+
+      "item": "source_imaging_or_sampling",
+
+      "allowed_answers": [
+        "recommend",
+        "already_addressed",
+        "not_indicated",
+        "indeterminate"
+      ],
+
+      "transitions": {
+        "recommend": "W4",
+        "already_addressed": "W4",
+        "not_indicated": "W4",
+        "indeterminate": "W4"
+      },
+
+      "scope": [
+        "stmt_023",
+        "nice_ng253_1_11_1",
+        "nice_ng253_1_11_2",
+        "nice_ng253_1_11_3",
+        "ats_cap2019::Question_1.2",
+        "ats_cap2019::Question_3.2",
+        "ats_cap2019::Question_3.5",
+        "ats_cap2019::Question_4",
+        "ats_cap2026::Question_1"
+      ],
+
+      "scope_source": "Agent 2 design-aligned SSC 2026 scope; graph-derived scope manually verified; further non-SSC statements (sources in scope_provenance) added 2026-10-21 (PY-150)",
+
+      "scope_provenance": {
+        "nice_ng253_1_11_1": [
+          "NICE NG253 suspected sepsis",
+          "Tailor investigations of the sources of infection to the person's clinical history and to findings from examination."
+        ],
+        "nice_ng253_1_11_2": [
+          "NICE NG253 suspected sepsis",
+          "Consider urine analysis and chest X‑ray to identify the source of infection in all people with suspected sepsis."
+        ],
+        "nice_ng253_1_11_3": [
+          "NICE NG253 suspected sepsis",
+          "Consider imaging of the abdomen and pelvis if no likely source of infection is identified after clinical examination and initial tests."
+        ],
+        "ats_cap2019::Question_1.2": [
+          "ATS/IDSA CAP 2019",
+          "We recommend obtaining pretreatment Gram stain and culture of respiratory secretions in adults with CAP managed in the hospital setting"
+        ],
+        "ats_cap2019::Question_3.2": [
+          "ATS/IDSA CAP 2019",
+          "We suggest not routinely testing urine for pneumococcal antigen in adults with CAP, except in adults with severe"
+        ],
+        "ats_cap2019::Question_3.5": [
+          "ATS/IDSA CAP 2019",
+          "We suggest not routinely testing urine for Legionella antigen in adults with CAP, except in adults with severe CAP (see Table"
+        ],
+        "ats_cap2019::Question_4": [
+          "ATS/IDSA CAP 2019",
+          "When influenza viruses are circulating in the community, we recommend testing for influenza with a rapid influenza molecular assay (i.e.,"
+        ],
+        "ats_cap2026::Question_1": [
+          "ATS CAP 2026",
+          "For adults with suspected CAP, we suggest lung ultrasound is an acceptable diagnostic alternative to chest radiography in medical centers"
+        ],
+        "stmt_023": [
+          "supports source_imaging_or_sampling",
+          "rapid evaluation for a specific anatomical diagnosis or infection source requiring emergent source control"
+        ]
+      },
+
+      "decision_mapping": {
+        "recommend": {
+          "recommended": true,
+          "already_addressed": false,
+          "priority": "before_ed_disposition"
+        },
+
+        "already_addressed": {
+          "recommended": false,
+          "already_addressed": true,
+          "priority": null
+        },
+
+        "not_indicated": {
+          "recommended": false,
+          "already_addressed": false,
+          "priority": null
+        },
+
+        "indeterminate": {
+          "recommended": null,
+          "already_addressed": null,
+          "priority": null
+        }
+      },
+
+      "rules": [
+        "Use only information available at T0.",
+        "Urinalysis and chest radiography are decided in W3a and W3b; do not repeat them here.",
         "This node decides whether source-directed diagnostic evaluation should be addressed, not which source-control procedure should be performed.",
         "Do not invent a specific imaging modality, anatomical study, or microbiological sampling procedure that is not directly supported by an approved source.",
         "Return recommend when the presentation indicates a need for further source-directed diagnostic evaluation.",
@@ -275,20 +589,86 @@
       ],
 
       "transitions": {
-        "recommend": "WORKUP_COMPLETE",
-        "already_addressed": "WORKUP_COMPLETE",
-        "not_indicated": "WORKUP_COMPLETE",
-        "indeterminate": "WORKUP_COMPLETE"
+        "recommend": "W6",
+        "already_addressed": "W6",
+        "not_indicated": "W6",
+        "indeterminate": "W6"
       },
 
       "scope": [
         "stmt_005",
-        "stmt_019"
+        "stmt_019",
+        "kdigo_aki_2_3_1",
+        "hf2022::4_1_1_3",
+        "hf2022::4_2_1",
+        "pe2026::3_1_1_2",
+        "pe2026::3_1_2_1",
+        "pe2026::3_1_2_3",
+        "pe2026::3_1_2_9",
+        "acs2025::3_1_2_1",
+        "acs2025::3_1_2_2",
+        "acs2025::3_1_2_3",
+        "acs2025::3_1_2_4",
+        "stroke2026::3_2_1",
+        "ich2022::4_1_2_1"
       ],
 
-      "scope_source": "Agent 2 design-aligned SSC 2026 scope; graph-derived scope manually verified",
+      "scope_source": "Agent 2 design-aligned SSC 2026 scope; graph-derived scope manually verified; KDIGO 2012 AKI 2.3.1 added 2026-10-21; HF 2022, PE 2026 and ACS 2025 diagnostic recommendations added 2026-10-21; further non-SSC statements (sources in scope_provenance) added 2026-10-21 (PY-150)",
 
       "scope_provenance": {
+        "stroke2026::3_2_1": [
+          "2026 AHA/ASA acute ischemic stroke",
+          "In patients with suspected AIS, emergent brain imaging with NCCT or MRI is recommended on initial evaluation to assess ischemic burden (eg,"
+        ],
+        "ich2022::4_1_2_1": [
+          "2022 AHA/ASA spontaneous ICH",
+          "In patients presenting with stroke-like symptoms, rapid neuroimaging with CT or MRI is recommended to confirm the diagnosis of spontaneous"
+        ],
+        "hf2022::4_1_1_3": [
+          "2022 AHA/ACC/HFSA heart failure",
+          "For all patients presenting with HF, a 12-lead ECG should be performed at the initial encounter to optimize"
+        ],
+        "hf2022::4_2_1": [
+          "2022 AHA/ACC/HFSA heart failure",
+          "In patients presenting with dyspnea, measurement of B-type natriuretic peptide (BNP) or N-terminal prohormone of B-type natriuretic peptide"
+        ],
+        "pe2026::3_1_1_2": [
+          "2026 AHA/ACC acute PE",
+          "In adult patients undergoing evaluation for PE and who have a low or intermediate clinical probability of PE (<50%) by risk assessment, an"
+        ],
+        "pe2026::3_1_2_1": [
+          "2026 AHA/ACC acute PE",
+          "In patients presenting with symptoms and signs suggestive of acute PE, imaging is recommended for those who are deemed high probability"
+        ],
+        "pe2026::3_1_2_3": [
+          "2026 AHA/ACC acute PE",
+          "In patients undergoing imaging evaluation, a CTPA is recommended in preference to a V/Q scan to confirm the diagnosis of acute"
+        ],
+        "pe2026::3_1_2_9": [
+          "2026 AHA/ACC acute PE",
+          "In patients with suspected acute PE, an echocardiogram is not recommended to confirm or refute the diagnosis of"
+        ],
+        "acs2025::3_1_2_1": [
+          "2025 ACC/AHA ACS",
+          "In patients with suspected ACS, acquisition and interpretation of an ECG within 10 minutes is recommended to help guide patient"
+        ],
+        "acs2025::3_1_2_2": [
+          "2025 ACC/AHA ACS",
+          "In patients with suspected ACS in whom the initial ECG is nondiagnostic, serial 12-lead ECGs should be performed to detect potential"
+        ],
+        "acs2025::3_1_2_3": [
+          "2025 ACC/AHA ACS",
+          "In patients with suspected ACS, cTn should be measured as soon as possible, preferably using a high-sensitivity cTn (hs-cTn)"
+        ],
+        "acs2025::3_1_2_4": [
+          "2025 ACC/AHA ACS",
+          "In patients with suspected ACS with an initial hs-cTn or cTn that is nondiagnostic, the recommended time intervals for repeat measurements"
+        ],
+        "kdigo_aki_2_3_1": [
+          "KDIGO 2012 AKI",
+          "evaluate AKI promptly for its cause, with attention to reversible causes"
+        ],
+
         "stmt_005": [
           "constraint on diagnostic reasoning",
           "sepsis should not be ruled in or ruled out using a single biomarker or diagnostic test"
@@ -304,7 +684,7 @@
         "recommend": {
           "recommended": true,
           "already_addressed": false,
-          "priority": "this_visit"
+          "priority": "before_ed_disposition"
         },
 
         "already_addressed": {
@@ -333,9 +713,237 @@
         "Do not invent disease-specific testing recommendations that are not supported by an approved guideline source.",
         "A single biomarker or diagnostic test must not be treated as sufficient to rule sepsis in or out.",
         "Return recommend when a clinically meaningful noninfectious alternative remains sufficiently plausible to warrant additional evaluation.",
+        "Pulmonary embolism is an important alternative when hypotension, syncope or shortness of breath has no clear infectious source; the scoped PE recommendations then support CT pulmonary angiography (clinician review: Mike, PY-214).",
         "Return already_addressed when relevant alternative-diagnosis evaluation is already ordered or performed before or at T0.",
         "Return not_indicated when the available T0 information does not support additional alternative-diagnosis evaluation.",
         "If the need for additional evaluation cannot be determined, return indeterminate."
+      ]
+    },
+
+    "W6": {
+      "title": "12-lead ECG",
+
+      "question": "Based only on information available at T0, should a 12-lead ECG be obtained now?",
+
+      "item": "ecg_12_lead",
+
+      "allowed_answers": [
+        "recommend",
+        "already_addressed",
+        "not_indicated",
+        "indeterminate"
+      ],
+
+      "transitions": {
+        "recommend": "W7",
+        "already_addressed": "W7",
+        "not_indicated": "W7",
+        "indeterminate": "W7"
+      },
+
+      "decided_in_code": true,
+
+      "scope": [
+        "acs2025::3_1_2_1",
+        "hf2022::4_1_1_3",
+        "stroke2026::3_3_1"
+      ],
+
+      "scope_source": "Added 2026-11-10 (PY-210, approved by Yana) after clinician review (Dave). Decided in code, no model call. The sepsis guidelines in the knowledge graph (SSC 2026, NICE NG253) make no ECG recommendation. Triggers come from the three recommendations in scope, the clinician panel rule (clinician_rule) and observed ED practice (practice_rule).",
+
+      "scope_provenance": {
+        "acs2025::3_1_2_1": ["2025 ACC/AHA ACS", "In patients with suspected ACS, acquisition and interpretation of an ECG within 10 minutes is recommended to help guide patient management."],
+        "hf2022::4_1_1_3": ["2022 AHA/ACC/HFSA heart failure", "For all patients presenting with HF, a 12-lead ECG should be performed at the initial encounter to optimize management."],
+        "stroke2026::3_3_1": ["2026 AHA/ASA acute ischemic stroke", "In patients with suspected acute stroke, baseline electrocardiographic assessment is recommended but should not delay initiation of IVT or EVT."]
+      },
+
+      "clinician_rule": {
+        "source": "Clinician panel review of the RADAR review page (Dave), 2026-11-10",
+        "rule": "Age 65 or older with hypotension at triage (systolic blood pressure < 90 mm Hg or MAP < 65 mm Hg): obtain an ECG at triage."
+      },
+
+      "practice_rule": {
+        "source": "Observed ED practice, MIMIC-IV-ED and MC-MED 1,500-visit cohorts (approved by Yana 2026-11-10, to be shown to the clinician panel)",
+        "rule": "Also obtain an ECG at triage for syncope, presyncope or dizziness; palpitations; shortness of breath; hypotension at any age; heart rate >= 120 or < 50 /min; a known arrhythmia or pacemaker; or age 65 or older with weakness, fatigue or confusion.",
+        "evaluation": "Against ECGs obtained within 1 h of arrival: balanced accuracy 0.69 (MIMIC) and 0.71 (MC-MED) versus 0.60 and 0.60 for the guideline and clinician triggers alone; important ECG findings in MIMIC machine readings caught 187/257 versus 73/257."
+      },
+
+      "decision_mapping": {
+        "recommend": {
+          "recommended": true,
+          "already_addressed": false,
+          "priority": "immediate"
+        },
+
+        "already_addressed": {
+          "recommended": false,
+          "already_addressed": true,
+          "priority": null
+        },
+
+        "not_indicated": {
+          "recommended": false,
+          "already_addressed": false,
+          "priority": null
+        },
+
+        "indeterminate": {
+          "recommended": null,
+          "already_addressed": null,
+          "priority": null
+        }
+      },
+
+      "rules": [
+        "Decided in code from T0 information only; no model call.",
+        "Return recommend (immediate) when the chief complaint suggests acute coronary syndrome (chest pain or pressure), stroke (stroke-like symptoms) or heart failure (heart failure named in the complaint, or shortness of breath with known heart failure).",
+        "Return recommend (immediate) when the patient is 65 or older with systolic blood pressure < 90 mm Hg or MAP < 65 mm Hg at triage (clinician panel rule).",
+        "Return recommend (immediate) for the observed-practice triggers in practice_rule.",
+        "Return already_addressed when an ECG is already ordered or done at T0.",
+        "Return indeterminate when no trigger applies and the triage vital signs, or the age needed for a complaint of weakness, fatigue or confusion, are unknown.",
+        "Otherwise return not_indicated: no trigger is met and the decision is left to the clinician."
+      ]
+    },
+
+    "W7": {
+      "title": "Bedside ultrasound of the heart and inferior vena cava",
+
+      "question": "Based only on information available at T0, should bedside ultrasound of the heart and inferior vena cava be done now to assess volume status and cardiac function?",
+
+      "item": "pocus_cardiac_ivc",
+
+      "allowed_answers": [
+        "recommend",
+        "already_addressed",
+        "not_indicated",
+        "indeterminate"
+      ],
+
+      "transitions": {
+        "recommend": "W8",
+        "already_addressed": "W8",
+        "not_indicated": "W8",
+        "indeterminate": "W8"
+      },
+
+      "decided_in_code": true,
+
+      "scope": [
+        "stmt_049"
+      ],
+
+      "scope_source": "Added 2026-11-11 (PY-214, approved by Yana) after clinician review (Mike). Decided in code, no model call.",
+
+      "scope_provenance": {
+        "stmt_049": ["SSC 2026", "For adults with sepsis or septic shock, we “suggest” using dynamic measures to guide fluid resuscitation over physical examination or static measures alone."]
+      },
+
+      "clinician_rule": {
+        "source": "Clinician panel review (Mike Puskarich), 2026-11-10, free text in his review result for the example case: \"Cardiac and IVC ultrasound to assess fluid status ... I would consider a CTA to evaluate for PE, also would want to assess his aorta for possible AAA\"",
+        "rule": "Hypotension at triage (systolic blood pressure < 90 mm Hg or MAP < 65 mm Hg) or an Agent 1 shock concern: bedside cardiac and IVC ultrasound now to assess volume status and cardiac function."
+      },
+
+      "decision_mapping": {
+        "recommend": {
+          "recommended": true,
+          "already_addressed": false,
+          "priority": "immediate"
+        },
+
+        "already_addressed": {
+          "recommended": false,
+          "already_addressed": true,
+          "priority": null
+        },
+
+        "not_indicated": {
+          "recommended": false,
+          "already_addressed": false,
+          "priority": null
+        },
+
+        "indeterminate": {
+          "recommended": null,
+          "already_addressed": null,
+          "priority": null
+        }
+      },
+
+      "rules": [
+        "Decided in code from T0 information only; no model call.",
+        "Return recommend (immediate) when systolic blood pressure < 90 mm Hg or MAP < 65 mm Hg at triage, or when Agent 1 reports a shock concern.",
+        "Return already_addressed when bedside ultrasound is already done at T0.",
+        "Return indeterminate when the triage blood pressure is unknown and Agent 1 reports no shock concern.",
+        "Otherwise return not_indicated: no hypotension or shock concern; left to the clinician."
+      ]
+    },
+
+    "W8": {
+      "title": "Aortic imaging for abdominal aortic aneurysm",
+
+      "question": "Based only on information available at T0, should the abdominal aorta be imaged now (bedside ultrasound, or CT if unstable findings persist) to look for an abdominal aortic aneurysm?",
+
+      "item": "aortic_imaging",
+
+      "allowed_answers": [
+        "recommend",
+        "already_addressed",
+        "not_indicated",
+        "indeterminate"
+      ],
+
+      "transitions": {
+        "recommend": "WORKUP_COMPLETE",
+        "already_addressed": "WORKUP_COMPLETE",
+        "not_indicated": "WORKUP_COMPLETE",
+        "indeterminate": "WORKUP_COMPLETE"
+      },
+
+      "decided_in_code": true,
+
+      "scope": [],
+
+      "scope_source": "Added 2026-11-11 (PY-214, approved by Yana) after clinician review (Mike). Decided in code, no model call. No guideline in the knowledge graph covers abdominal aortic aneurysm; the trigger is the clinician panel rule.",
+
+      "scope_provenance": {},
+
+      "clinician_rule": {
+        "source": "Clinician panel review (Mike Puskarich), 2026-11-10, free text in his review result for the example case: \"Cardiac and IVC ultrasound to assess fluid status ... I would consider a CTA to evaluate for PE, also would want to assess his aorta for possible AAA\"",
+        "rule": "Age 60 or older with hypotension at triage (systolic blood pressure < 90 mm Hg or MAP < 65 mm Hg) and syncope, presyncope or dizziness, or abdominal, back or flank pain: image the abdominal aorta now."
+      },
+
+      "decision_mapping": {
+        "recommend": {
+          "recommended": true,
+          "already_addressed": false,
+          "priority": "immediate"
+        },
+
+        "already_addressed": {
+          "recommended": false,
+          "already_addressed": true,
+          "priority": null
+        },
+
+        "not_indicated": {
+          "recommended": false,
+          "already_addressed": false,
+          "priority": null
+        },
+
+        "indeterminate": {
+          "recommended": null,
+          "already_addressed": null,
+          "priority": null
+        }
+      },
+
+      "rules": [
+        "Decided in code from T0 information only; no model call.",
+        "Return recommend (immediate) for the clinician panel rule in clinician_rule.",
+        "Return already_addressed when aortic imaging is already done at T0.",
+        "Return indeterminate when the age or triage blood pressure needed for the rule is unknown and the complaint matches.",
+        "Otherwise return not_indicated: left to the clinician."
       ]
     }
   },
@@ -343,7 +951,7 @@
   "terminals": {
     "WORKUP_COMPLETE": {
       "status": "complete",
-      "description": "All four Agent 2 workup categories have been evaluated. The final workup plan is assembled from the accumulated W1-W4 decisions."
+      "description": "All ten Agent 2 workup categories have been evaluated. The final workup plan is assembled from the accumulated W1, W2, W5, W3a, W3b, W3, W4, W6, W7 and W8 decisions."
     },
 
     "ABSTAIN": {
@@ -390,8 +998,8 @@
     "recommendations": [
       {
         "item": "one value from allowed_items",
-        "priority": "immediate or this_visit",
-        "node": "W1, W2, W3, or W4",
+        "priority": "immediate or before_ed_disposition",
+        "node": "W1, W2, W5, W3a, W3b, W3, or W4",
         "basis": [
           "statement ids cited by the corresponding node"
         ],
@@ -402,7 +1010,7 @@
     "already_addressed": [
       {
         "item": "one value from allowed_items",
-        "node": "W1, W2, W3, or W4",
+        "node": "W1, W2, W5, W3a, W3b, W3, or W4",
         "status": "already_addressed"
       }
     ],
@@ -410,14 +1018,14 @@
     "not_indicated": [
       {
         "item": "one value from allowed_items",
-        "node": "W1, W2, W3, or W4"
+        "node": "W1, W2, W5, W3a, W3b, W3, or W4"
       }
     ],
 
     "indeterminate": [
       {
         "item": "one value from allowed_items",
-        "node": "W1, W2, W3, or W4",
+        "node": "W1, W2, W5, W3a, W3b, W3, or W4",
         "missing_information": [
           "reason the workup decision could not be resolved"
         ]
@@ -467,7 +1075,7 @@
 
     "closed_item_set": {
       "enabled": true,
-      "description": "The final workup plan may contain only the four Agent 2 workup categories defined in allowed_items.",
+      "description": "The final workup plan may contain only the ten Agent 2 workup categories defined in allowed_items.",
       "model_may_override": false
     }
   },
@@ -478,8 +1086,14 @@
     "node_order": [
       "W1",
       "W2",
+      "W5",
+      "W3a",
+      "W3b",
       "W3",
-      "W4"
+      "W4",
+      "W6",
+      "W7",
+      "W8"
     ],
 
     "behavior": {
@@ -489,7 +1103,7 @@
       "indeterminate": "Add the node item to final indeterminate together with the node missing_information."
     },
 
-    "completion_condition": "W1, W2, W3, and W4 have each produced a valid response."
+    "completion_condition": "W1, W2, W5, W3a, W3b, W3, W4, W6, W7, and W8 have each produced a valid response."
   },
 
   "abstention": {

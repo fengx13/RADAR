@@ -1,0 +1,42 @@
+[
+  {
+    "id": "acs2025::3_1_2_1",
+    "guideline": "2025 ACC/AHA Acute Coronary Syndromes",
+    "number": 1,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "B-NR",
+    "section": "3.1.2",
+    "recommendation": "In patients with suspected ACS, acquisition and interpretation of an ECG within 10 minutes is recommended to help guide patient management."
+  },
+  {
+    "id": "acs2025::3_1_2_2",
+    "guideline": "2025 ACC/AHA Acute Coronary Syndromes",
+    "number": 2,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "B-NR",
+    "section": "3.1.2",
+    "recommendation": "In patients with suspected ACS in whom the initial ECG is nondiagnostic, serial 12-lead ECGs should be performed to detect potential ischemic changes, especially when clinical suspicion of ACS is high, symptoms are persistent, or clinical condition deteriorates."
+  },
+  {
+    "id": "acs2025::3_1_2_3",
+    "guideline": "2025 ACC/AHA Acute Coronary Syndromes",
+    "number": 3,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "B-NR",
+    "section": "3.1.2",
+    "recommendation": "In patients with suspected ACS, cTn should be measured as soon as possible, preferably using a high-sensitivity cTn (hs-cTn) assay."
+  },
+  {
+    "id": "acs2025::3_1_2_4",
+    "guideline": "2025 ACC/AHA Acute Coronary Syndromes",
+    "number": 4,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "B-NR",
+    "section": "3.1.2",
+    "recommendation": "In patients with suspected ACS with an initial hs-cTn or cTn that is nondiagnostic, the recommended time intervals for repeat measurements after the initial sample collection (time zero) are 1 to 2 hours for hs-cTn and 3 to 6 hours for conventional cTn assays."
+  }
+]

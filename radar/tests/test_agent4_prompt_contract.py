@@ -1,6 +1,5 @@
 """Offline regressions for the two captured synthetic A4_BRANCH_02 replies."""
 from __future__ import annotations
-from radar import paths
 
 import copy
 import json
@@ -10,6 +9,7 @@ from unittest import mock
 
 from radar.agents import run_agent4 as a4
 from radar.agents.agent4_insufficiency import CANONICAL_PENDING, VALID_DISPOSITIONS, canonical_field
+from radar.common import paths
 
 
 def section_json(prompt, title, *, skip_lines=0):
@@ -20,7 +20,7 @@ def section_json(prompt, title, *, skip_lines=0):
 
 class TestA4PromptContract(unittest.TestCase):
     def setUp(self):
-        self.fixture = json.loads((a4.paths.DATA / "agent4_contract_regression_replies.json").read_text(encoding="utf-8"))
+        self.fixture = json.loads((paths.DATA / "agent4_contract_regression_replies.json").read_text(encoding="utf-8"))
         cases = json.loads((a4.ROOT / self.fixture["source_case_fixture"]).read_text(encoding="utf-8"))["cases"]
         self.case = next(case for case in cases if case["case_id"] == self.fixture["case_id"])
         self.d2 = dict(a4.GRAPH["nodes"]["D2"], id="D2")

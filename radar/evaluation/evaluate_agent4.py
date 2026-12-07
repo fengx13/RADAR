@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Retrospective Agent 4 evaluation with decision-time anchored exclusions."""
 from __future__ import annotations
-from radar import paths
 
 import argparse
 import json
@@ -16,6 +15,7 @@ from radar.common.observation_semantics import (
     denominator_exclusion_reason,
     observation_semantics_metadata,
 )
+from radar.common import paths
 
 
 ROOT = paths.ROOT
@@ -24,14 +24,22 @@ def safe_print(text: str):
     sys.stdout.write(text.encode(encoding, errors="backslashreplace").decode(encoding) + "\n")
 
 
+def _from_evaluation_only(block: dict) -> dict:
+    """vNext runs nest outcomes at evaluation_only.truth.outcomes; older records keep them flat."""
+    truth = block.get("truth")
+    if isinstance(truth, dict) and isinstance(truth.get("outcomes"), dict):
+        return truth["outcomes"]
+    return block
+
+
 def _outcomes(record: dict, case_lookup: dict) -> dict:
     if isinstance(record.get("evaluation_only"), dict):
-        return record["evaluation_only"]
+        return _from_evaluation_only(record["evaluation_only"])
     if "truth" in record:
         return record["truth"].get("outcomes", {})
     case = case_lookup.get(record.get("case_id"), {})
     if isinstance(case.get("evaluation_only"), dict):
-        return case["evaluation_only"]
+        return _from_evaluation_only(case["evaluation_only"])
     return case.get("truth", {}).get("outcomes", {})
 
 
@@ -95,6 +103,7 @@ def calculate_metrics(agent4_results: list[dict], cases: list[dict] | None = Non
     critical: list[str] = []
     missed_escalation: list[str] = []
     observation_or_ward_count = 0
+    observation_or_ward_evaluable = 0
     possible_overtriage: list[str] = []
     modeled_icu_count = 0
     observed_dispositions = Counter()
@@ -150,6 +159,8 @@ def calculate_metrics(agent4_results: list[dict], cases: list[dict] | None = Non
                 critical.append(case_id)
         if disposition in {"observation", "ward"}:
             observation_or_ward_count += 1
+            if icu_detail.get("status") == "available":
+                observation_or_ward_evaluable += 1
             if icu12:
                 missed_escalation.append(case_id)
         if disposition == "ICU":
@@ -188,9 +199,13 @@ def calculate_metrics(agent4_results: list[dict], cases: list[dict] | None = Non
             "discharge_3d_revisit": {"n": len(revisit), "case_ids": revisit},
             "discharge_critical_deterioration": {"n": len(critical), "case_ids": critical},
             "observation_or_ward_to_icu_12h": {
-                "n": len(missed_escalation),
-                "denominator": observation_or_ward_count,
-                "rate": None if observation_or_ward_count == 0 else len(missed_escalation) / observation_or_ward_count,
+                # Only decisions whose ICU-transfer endpoint is available count; with no ICU transfer
+                # time at all the metric is reported as unavailable, not as 0 (PY-163).
+                "status": "available" if observation_or_ward_evaluable else "unavailable",
+                "n": len(missed_escalation) if observation_or_ward_evaluable else None,
+                "denominator": observation_or_ward_evaluable,
+                "observation_or_ward_decisions": observation_or_ward_count,
+                "rate": (len(missed_escalation) / observation_or_ward_evaluable) if observation_or_ward_evaluable else None,
                 "case_ids": missed_escalation,
             },
             "possible_overtriage_icu_without_recorded_icu_need": {

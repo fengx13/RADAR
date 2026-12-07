@@ -9,7 +9,6 @@ answers and checks what comes back, at both decision times, on real cohort cases
     python test_four_tiers.py --cases cohort100_cases.json
 """
 from __future__ import annotations
-from radar import paths
 
 import argparse
 import json
@@ -17,10 +16,9 @@ import pathlib
 from types import SimpleNamespace
 
 from radar.agents import run_agent1
-
+from radar.common import paths
 HERE = pathlib.Path(__file__).resolve().parent
 D = paths.DATA
-
 # One answer path per tier. R1 yes = infection suspected; R2 yes routes to R3a,
 # which is the only node that can exceed possible; R4 decides the shock flag.
 PATHS = [

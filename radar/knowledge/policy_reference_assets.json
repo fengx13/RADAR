@@ -1,0 +1,54 @@
+{
+  "public_graph_source": "fengx13/RADAR@c68e9b6e8b790deef5cf24d35d8debfe51688eff:docs/kg/index.html",
+  "hash": "sha256 (LF line endings)",
+  "files": {
+    "aha_acc_acs2025_recommendations.json": {
+      "public_graph": "f609989b398e2782192f8c2187c5a6d032a5e83e0e021a6695e9a44110853e09",
+      "study": "8f878404b2edc2bd70c31311107e2d2345072607d3ea3c86831f458e6b6ac6cf"
+    },
+    "aha_acc_hf2022_recommendations.json": {
+      "public_graph": "1976b5dde49d0f073f6cae9e026fc57d5d0efff6654f2b77d90237b61aa1cd73",
+      "study": "21293ac8056a355b6902c38a05d7420eec32c7d7c28d0819c59e9ced565f8c0e"
+    },
+    "aha_acc_ich2022_recommendations.json": {
+      "public_graph": "2a1132d362624f3190c0470ad2a1131d567bd6510993b19b801a288f40ce36bd",
+      "study": "c1ca6dd22cf1db8ca7c07fb2eba7259fc15307456172110fe8491f66d29cd048"
+    },
+    "aha_acc_pe2026_recommendations.json": {
+      "public_graph": "12615e0f30338cfd5350fb3bb319063eb736aa5c2c2e64e7b3648c2470a4eee8",
+      "study": "8355711e9db0fc1ef1b712c1def3325fec706d341f78a36e44bab17281251baf"
+    },
+    "aha_acc_stroke2026_recommendations.json": {
+      "public_graph": "1acb3326d231795f24a76f3df34382176ce98fb3dc358c8a2cd553fec7ae131d",
+      "study": "b0c7a477cfc55c68986cafbd828060595bd1140ae279bd6bc536872168f6fbc4"
+    },
+    "ats_cap2019_recommendations.json": {
+      "public_graph": "538ad817306c19b2997ad5b25b72dda373bcc33d8a14a942f01149cb32d52671",
+      "study": "1487d4216b84d627459dcd2208ff2757523dca0528839c8559b73de8d7d2916b"
+    },
+    "ats_cap2026_recommendations.json": {
+      "public_graph": "1532722abccf3afc1c11d40463f2c585e3d111dc4c6b378ed73ff9f2c4f02332",
+      "study": "33ffdfbd8b787b514af0b883d3f5420f6137932db0afd4139e385f6c4ee28e36"
+    },
+    "kdigo2012_aki_statements.json": {
+      "public_graph": "4f14d33a050347afb0f6c70067cf6de8c30188095d826785f30a8bff25dd61e6",
+      "study": "0486e39e47623489af742364f5d71280bf5b1bd94739d268cc9eddc35b327aed"
+    },
+    "kdigo2012_aki_table2_staging.json": {
+      "public_graph": "b307b42ea28f3e302fceaab243b18bee5c76092fafe51fb5fda072384b4733b2",
+      "study": "d524f398b15a89ba8f7ad9a81ba417ba5f29a45e580f2b478bf78d4b525c1afe"
+    },
+    "nice_ng253_recommendations.json": {
+      "public_graph": "692f1e4553a8ac24af0348534c392d92d33b39f2a1931d0190c0d013998eefae",
+      "study": "1fab6d91007d1cc50e3b2ec041822b48a7e13ba292e393e78da70a0f5529a0cb"
+    },
+    "sccm_steroids2024_recommendations.json": {
+      "public_graph": "fc57f4b58555c3722648be585fbb9ffacc9520389f8b2b532fcfacc215737682",
+      "study": "15a01563b9c6b59cd1f7c6a02c1852b6efb7044cf945c586e3834252fc98ecc9"
+    },
+    "sofa2_2025_table2.json": {
+      "public_graph": "fff3c796c203c11df655545909b6654a799213c0c1f2584a781cc117f3ed3fa6",
+      "study": "a7633dbd4c006c0bc3e244526dd71646864f39c40e0bb1ef5dc30ff75f6f8ffd"
+    }
+  }
+}

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "radar"
-version = "0.2.0rc1"
+version = "0.2.0rc2"
 description = "RADAR: guideline-grounded multi-agent decision support for the emergency-department sepsis pathway"
 requires-python = ">=3.10"
 readme = "README.md"
@@ -15,6 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8.3,<10"]
+review-vm = ["numpy==2.2.6", "scikit-learn==1.7.2"]
 knowledge = ["pypdf>=5,<7", "networkx>=3.4,<4"]
 openai = ["openai>=1.97.1,<3"]
 

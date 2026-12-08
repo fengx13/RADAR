@@ -9,12 +9,13 @@ from pathlib import Path
 import sys
 
 PATHWAY = "3e2a122455a93820e316617f9ff03311feb2fbbd"
-CARD = "5ecf12d9418e911b7a12bce8cb88c92ae855eb0f"
+CARD = "65503aa55579ca782fc5b21a28d3ea9d4239454a"
 MODEL = "claude-haiku-5-5"
 SWITCHES = ("--risk-assist", "--reassess-after-decision", "--reassess-early", "--tx1-subgroups")
 ENV = {"sepsis": "RADAR_RISK_MODEL", "infection": "RADAR_INFECTION_MODEL", "icu": "RADAR_ICU_MODEL",
        "score": "RADAR_SCORE_MODEL", "confidence": "RADAR_CONFIDENCE_MODEL"}
 TIMES = {0, .5, 1, 3, 6}
+CARD_ROLES = ("score", "confidence", "icu")
 FIXTURE = Path(__file__).resolve().parent / "tests" / "fixtures" / "pipeline_synthetic_cases.json"
 
 
@@ -47,11 +48,34 @@ def verified_file(root, entry):
     return path, digest
 
 
-def site_assets(manifest, site, case_ids):
-    """Bind files to a site before any estimator is loaded or client is created."""
+def site_manifest(manifest, site):
     spec = json.loads(manifest.read_text(encoding="utf-8"))
     if not isinstance(spec, dict) or spec.get("site") != site:
         raise ValueError("model manifest site differs from --site")
+    return spec
+
+
+def card_assets(manifest, spec):
+    """PY-233: resolve all three card models from one site, never ambient settings."""
+    entries = spec.get("review_models", spec.get("artifacts"))
+    if not isinstance(entries, dict) or not set(CARD_ROLES) <= entries.keys():
+        raise ValueError("site review models require score, confidence and icu")
+    if "review_models" in spec and set(entries) != set(CARD_ROLES):
+        raise ValueError("unexpected review model role")
+    bindings, record = {}, {}
+    for role in CARD_ROLES:
+        path, digest = verified_file(manifest.resolve().parent, entries[role])
+        bindings[ENV[role]] = path
+        record[role] = {"file": path.name, "sha256": digest, "site_specific": True}
+    if len(set(bindings.values())) != len(CARD_ROLES):
+        raise ValueError("each card model role requires its own artifact")
+    return bindings, record
+
+
+def site_assets(manifest, site, case_ids, *, spec=None):
+    """Bind files to a site before any estimator is loaded or client is created."""
+    if spec is None:
+        spec = site_manifest(manifest, site)
     artifacts = spec.get("artifacts")
     if not isinstance(artifacts, dict) or set(artifacts) != set(ENV):
         raise ValueError("artifacts must name sepsis, infection, icu, score and confidence")
@@ -96,25 +120,36 @@ def site_assets(manifest, site, case_ids):
     return bindings, hashes
 
 
-def check_estimators(site):
-    """The trusted, checksum-matched bundles must also implement the expected roles."""
+def check_risk_estimator(role, target, legacy_sepsis=False):
     from radar.pipeline import risk_floor
+    bundle = risk_floor.bundle(ENV[role])
+    # Before PY-220 fit_floor trained on Sepsis-3 only and did not serialize a target.
+    legacy = (legacy_sepsis and role == "sepsis" and isinstance(bundle, dict)
+              and set(bundle) == {"times", "target_sensitivity", "n_train", "excluded_holdout", "versions"}
+              and bundle["target_sensitivity"] == .90 and bundle["n_train"] > 0)
+    if not bundle or (bundle.get("target") != target and not legacy) or set(bundle.get("times", {})) != TIMES:
+        raise ValueError(f"{role}: wrong target or checkpoint models")
+    for record in bundle["times"].values():
+        if not record.get("columns") or not callable(getattr(record.get("model"), "predict_proba", None)):
+            raise ValueError(f"{role}: invalid estimator or feature list")
+        if not math.isfinite(float(record["threshold"])) or not 0 <= record["threshold"] <= 1:
+            raise ValueError(f"{role}: invalid fitted threshold")
+
+
+def icu_target(site):
+    return "outcomes.dsp_icu_transfer_12h" if site == "mimic" else "outcomes.dsp_icu"
+
+
+def check_card_estimators(site):
     from radar.evaluation.review.sim_cases.build_prerun_cards import _model
-    targets = {"sepsis": "sep3", "infection": "suspected_infection",
-               "icu": "outcomes.dsp_icu_transfer_12h" if site == "mimic" else "outcomes.dsp_icu"}
-    for role, target in targets.items():
-        bundle = risk_floor.bundle(ENV[role])
-        if bundle.get("target") != target or set(bundle.get("times", {})) != TIMES:
-            raise ValueError(f"{role}: wrong target or checkpoint models")
-        for record in bundle["times"].values():
-            if not record.get("columns") or not callable(getattr(record.get("model"), "predict_proba", None)):
-                raise ValueError(f"{role}: invalid estimator or feature list")
-            if not math.isfinite(float(record["threshold"])) or not 0 <= record["threshold"] <= 1:
-                raise ValueError(f"{role}: invalid fitted threshold")
+    check_risk_estimator("icu", icu_target(site))
     scores = _model(ENV["score"]).get("times", {})
     if set(scores) != TIMES or not all(callable(getattr(m, "predict_proba", None)) for m in scores.values()):
         raise ValueError("invalid time-specific RADAR score")
     conf = _model(ENV["confidence"])
+    fit_icu = (conf.get("fitted") or {}).get("icu_model")
+    if fit_icu and fit_icu != Path(os.environ[ENV["icu"]]).name:
+        raise ValueError("card ICU model differs from confidence fit provenance")
     for family in ("A2", "A3", "A4", "R1", "R2", "R3", "R4"):
         if not conf.get("columns", {}).get(family) or not callable(
             getattr(conf.get("models", {}).get(family), "predict_proba", None)
@@ -122,11 +157,26 @@ def check_estimators(site):
             raise ValueError(f"missing fitted confidence family: {family}")
 
 
+def saved_card(run, case, input_hash, site):
+    from radar.evaluation.review.sim_cases.build_prerun_cards import card
+    meta = run["meta"]
+    if meta.get("dry_run") is not False or meta.get("input_sha256") != input_hash:
+        raise ValueError("saved run must be non-demo and bound to this exact input file")
+    declared = (meta.get("release") or {}).get("site")
+    if declared is not None and declared != site:
+        raise ValueError("saved run belongs to a different site")
+    rows = [r for r in run["results"] if r.get("case_id") == case["case_id"]]
+    if len(rows) != 1 or rows[0].get("status") == "runner_error":
+        raise ValueError("visit missing, duplicated or failed in the saved run")
+    return card(rows[0], case)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="radar", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in (("demo", "offline replay on bundled synthetic visits"),
                             ("check", "check a trusted site bundle and input without contacting a model"),
+                            ("card", "rebuild one fitted card from an existing site run offline"),
                             ("run", "run the pathway and build fitted recommendation cards")):
         cmd = commands.add_parser(name, help=help_text)
         if name != "check":
@@ -137,6 +187,9 @@ def main(argv=None):
             cmd.add_argument("--models", type=Path, required=True, help="local trusted site manifest")
         if name == "run":
             cmd.add_argument("--allow-api", action="store_true", help="allow requests to Anthropic")
+        if name == "card":
+            cmd.add_argument("--from-run", type=Path, required=True, help="unaltered saved pathway JSON")
+            cmd.add_argument("--case-id", required=True, help="one visit in that run and input")
     args = parser.parse_args(argv)
     demo = args.command == "demo"
     if args.command == "run" and not args.allow_api:
@@ -165,10 +218,29 @@ def main(argv=None):
             input_hash = hashlib.sha256(infile.read_bytes()).hexdigest()
             cases = pipeline.load_cases(infile)
             validate_longitudinal_cases(cases)
-            bindings, hashes = ({}, {}) if demo else site_assets(args.models, args.site, [c["case_id"] for c in cases])
+            case_ids = [c["case_id"] for c in cases]
+            spec = {} if demo else site_manifest(args.models, args.site)
+            review, model_record = ({}, {}) if demo else card_assets(args.models, spec)
+            if not demo:
+                with environment(review):
+                    check_card_estimators(args.site)
+                    if args.command == "card":
+                        selected = [c for c in cases if c["case_id"] == args.case_id]
+                        if len(selected) != 1:
+                            raise ValueError("visit missing or duplicated in the input")
+                        with args.from_run.open("rb") as f:
+                            run_bytes = f.read()
+                        shown = saved_card(json.loads(run_bytes), selected[0], input_hash, args.site)
+                        write_output(out, {"review_card": shown, "meta": {"mode": "saved_trajectory",
+                            "site": args.site, "card_source": CARD, "card_models": model_record,
+                            "input_sha256": input_hash, "run_sha256": hashlib.sha256(run_bytes).hexdigest()}})
+                        return 0
+            bindings, hashes = ({}, {}) if demo else site_assets(args.models, args.site, case_ids, spec=spec)
             with environment(bindings):
                 if not demo:
-                    check_estimators(args.site)
+                    check_risk_estimator("sepsis", "sep3", spec["artifacts"]["sepsis"].get("target") == "sep3")
+                    check_risk_estimator("infection", "suspected_infection")
+                    check_risk_estimator("icu", icu_target(args.site))
                     reference_tables(require_study=True)
                 if args.command == "check":
                     print(f"{args.site}: {len(cases)} input visit(s), model roles and hashes checked; no API calls.")
@@ -186,15 +258,17 @@ def main(argv=None):
                                    "pathway_source": PATHWAY, "site": None if demo else args.site,
                                    "guideline_edition": policy["reference_set"],
                                    "artifact_sha256": hashes, "card_source": None if demo else CARD,
+                                   "card_models": model_record,
                                    "triage_lookup": "RADAR_DISPO_MODEL" in bindings}
                 # Save the original pathway even if post-run card projection fails.
                 write_output(out, payload)
                 if not demo:
                     from radar.evaluation.review.sim_cases.build_prerun_cards import card
                     by_id = {c["case_id"]: c for c in cases}
-                    for result in payload["results"]:
-                        if result.get("status") != "runner_error":
-                            result["review_card"] = card(result, by_id[result["case_id"]])
+                    with environment(review):
+                        for result in payload["results"]:
+                            if result.get("status") != "runner_error":
+                                result["review_card"] = card(result, by_id[result["case_id"]])
                     write_output(out, payload)
                 return code
         except (OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:

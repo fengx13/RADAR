@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0rc2 (2026-12-08)
+
+- Sync the site-specific review card models and confidence fit provenance from `Sepsis-ED-Agent@65503aa` (PY-233). The saved A1-A4 decisions and the public clinician site are unchanged.
+- Add `radar card` to rebuild a card offline from its original input and saved trajectory. Bind the site's score, confidence and ICU files by checksum, without shared model fallback.
+- Support the original checksum-bound, single-target Sepsis-3 estimator when its trusted manifest identifies the target. Keep the checkpoint, version and other estimator checks.
+
 ## 0.2.0rc1 (2026-12-07)
 
 - Package the A1 through A4 pathway, evidence timing, validators and policy from `Sepsis-ED-Agent@3e2a122`. Use `5ecf12d` for the subsequent recommendation-card and confidence presentation. Keep the existing public website and clinician review unchanged.

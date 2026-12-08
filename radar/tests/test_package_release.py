@@ -71,7 +71,9 @@ def test_local_check_does_not_send_and_rejects_wrong_site(assets, capsys):
     from radar.common.policy_integrity import reference_tables
     env, _ = cli.site_assets(assets, "mimic", [])
     with cli.environment(env):
-        cli.check_estimators("mimic")
+        cli.check_risk_estimator("sepsis", "sep3")
+        cli.check_risk_estimator("infection", "suspected_infection")
+        cli.check_card_estimators("mimic")
     with patch("radar.pipeline.run_pipeline_vnext.create_client", side_effect=AssertionError):
         if reference_tables()[1] == "study":
             assert cli.main(args("check", assets)) == 0
@@ -133,6 +135,72 @@ def test_declared_site_must_match_known_input_origin(assets, tmp_path):
     infile.write_bytes(cli.FIXTURE.read_bytes())
     with pytest.raises(SystemExit):
         cli.main(["check", "--site", "mimic", "--input", str(infile), "--models", str(assets)])
+
+
+def test_legacy_target_requires_both_original_format_and_attestation(assets):
+    spec = cli.site_manifest(assets, "mimic")
+    path = assets.parent / spec["artifacts"]["sepsis"]["file"]
+    model = pickle.loads(path.read_bytes())
+    del model["target"]
+    model.update(target_sensitivity=.90, n_train=10, excluded_holdout=2)
+    path.write_bytes(pickle.dumps(model))
+    spec["artifacts"]["sepsis"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    bindings, _ = cli.site_assets(dumped(assets, spec), "mimic", [])
+    with cli.environment(bindings):
+        with pytest.raises(ValueError, match="wrong target"):
+            cli.check_risk_estimator("sepsis", "sep3")
+        cli.check_risk_estimator("sepsis", "sep3", legacy_sepsis=True)
+        with cli.environment({cli.ENV["sepsis"]: bindings[cli.ENV["infection"]]}):
+            with pytest.raises(ValueError, match="wrong target"):
+                cli.check_risk_estimator("sepsis", "sep3", legacy_sepsis=True)
+
+
+def test_card_requires_complete_site_binding_even_with_ambient_models(assets, monkeypatch):
+    spec = cli.site_manifest(assets, "mimic")
+    spec["review_models"] = {"score": spec["artifacts"]["score"]}
+    monkeypatch.setenv(cli.ENV["confidence"], str(assets.parent / "confidence.pkl"))
+    with pytest.raises(ValueError, match="require score, confidence and icu"):
+        cli.card_assets(assets, spec)
+
+
+def test_card_rejects_icu_different_from_recorded_confidence_fit(assets):
+    spec = cli.site_manifest(assets, "mimic")
+    entry = spec["artifacts"]["confidence"]
+    path = assets.parent / entry["file"]
+    obj = pickle.loads(path.read_bytes())
+    obj["fitted"] = {"icu_model": "different-site-icu.pkl"}
+    path.write_bytes(pickle.dumps(obj))
+    entry["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    bindings, _ = cli.card_assets(assets, spec)
+    with cli.environment(bindings), pytest.raises(ValueError, match="fit provenance"):
+        cli.check_card_estimators("mimic")
+
+
+def test_saved_card_checks_provenance_and_never_replays_or_overwrites(assets, tmp_path, monkeypatch):
+    from radar.pipeline.run_pipeline_vnext import load_cases
+    case = load_cases(cli.FIXTURE)[0]
+    spec = cli.site_manifest(assets, "mimic")
+    dumped(assets, {"site": "mimic", "review_models": {k: spec["artifacts"][k] for k in cli.CARD_ROLES}})
+    monkeypatch.setenv(cli.ENV["icu"], "unused-shared-model")
+    meta = {"dry_run": False, "input_sha256": hashlib.sha256(cli.FIXTURE.read_bytes()).hexdigest()}
+    row = {"case_id": case["case_id"], "status": "complete"}
+    run = dumped(tmp_path / "saved.json", {"meta": meta, "results": [row]})
+    original = run.read_bytes()
+    out = tmp_path / "card.json"
+    cmd = args("card", assets) + ["--from-run", str(run), "--case-id", case["case_id"], "--out", str(out)]
+    with patch("radar.pipeline.run_pipeline_vnext.main", side_effect=AssertionError), \
+         patch("radar.pipeline.run_pipeline_vnext.create_client", side_effect=AssertionError):
+        assert cli.main(cmd) == 0
+        shown = json.loads(out.read_text(encoding="utf-8"))
+        assert shown["meta"]["card_models"]["icu"]["sha256"] == spec["artifacts"]["icu"]["sha256"]
+        assert shown["meta"]["run_sha256"] == hashlib.sha256(original).hexdigest()
+        assert shown["review_card"]["status"] == row["status"] and run.read_bytes() == original
+        assert cli.os.environ[cli.ENV["icu"]] == "unused-shared-model"
+        with pytest.raises(SystemExit):
+            cli.main(cmd)
+        for override in ({"input_sha256": "wrong"}, {"dry_run": True}, {"release": {"site": "mcmed"}}):
+            with pytest.raises(ValueError):
+                cli.saved_card({"meta": {**meta, **override}, "results": [row]}, case, meta["input_sha256"], "mimic")
 
 
 def test_six_hour_reassessment_uses_late_synthetic_result_only_when_available():

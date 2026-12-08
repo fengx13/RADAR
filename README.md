@@ -30,10 +30,10 @@ Obtain the **trusted, site-matched** files and their checksums through the appro
 {
   "site": "mimic",
   "artifacts": {
-    "sepsis": {"file": "mimic_mac.pkl", "sha256": "..."},
-    "infection": {"file": "infection_mimic_mac.pkl", "sha256": "..."},
-    "icu": {"file": "icu_mimic_mac.pkl", "sha256": "..."},
-    "score": {"file": "radar_score_mimic_mac.pkl", "sha256": "..."},
+    "sepsis": {"file": "vm/mimic.pkl", "sha256": "...", "target": "sep3"},
+    "infection": {"file": "vm/infection_mimic.pkl", "sha256": "..."},
+    "icu": {"file": "vm/icu_mimic.pkl", "sha256": "..."},
+    "score": {"file": "vm/radar_score_mimic.pkl", "sha256": "..."},
     "confidence": {"file": "confidence_mimic_mac.pkl", "sha256": "..."}
   },
   "disposition": null
@@ -44,6 +44,8 @@ Obtain the **trusted, site-matched** files and their checksums through the appro
 
 Set `RADAR_GUIDELINE_DIR` to the complete `knowledge/parsed` directory from the study revision, including its remarks and table notes. The package checks it against the recorded hashes. A site run cannot use the shorter public excerpts.
 
+The supplied VM models use NumPy 2.2.6 and scikit-learn 1.7.2. Install `python -m pip install ".[review-vm]"` for these files; use the original environment for artifacts fitted elsewhere. For an unlabeled legacy pickle, the manifest maintainer must verify that it came from the original single-target Sepsis-3 fitter before declaring `"target": "sep3"`. A matching hash alone does not establish the target, and the declaration cannot override a different fitted target.
+
 ```sh
 export RADAR_GUIDELINE_DIR=/approved/Sepsis-ED-Agent/knowledge/parsed
 # PowerShell: $env:RADAR_GUIDELINE_DIR = 'C:\approved\Sepsis-ED-Agent\knowledge\parsed'
@@ -52,7 +54,17 @@ radar check --site mimic --input /approved/cases.json --models /approved/models/
 radar run --site mimic --input /approved/cases.json --models /approved/models/site-manifest.json --out RADAR_output/run.json --allow-api
 ```
 
-`check` runs locally: it checks the installed policy, input structure, file hashes, estimator targets and checkpoint coverage without contacting a provider. It does not certify data permissions or model-service entitlement. `run` makes paid requests. Never send controlled data without authorization for that endpoint. The output retains the pathway, stop reason, model usage and a fitted recommendation card per eligible visit. The pathway source revision, card revision and artifact hashes are recorded in `meta.release`. The clinical run was recorded at `3e2a122`; later score and confidence presentation is from `5ecf12d`. Installing the code alone does not reproduce the 200 evaluation visits.
+`check` runs locally: it checks the installed policy, input structure, file hashes, estimator targets and checkpoint coverage without contacting a provider. It does not certify data permissions or model-service entitlement. `run` makes paid requests. Never send controlled data without authorization for that endpoint. The output retains the pathway, stop reason, model usage and a fitted recommendation card per eligible visit. The clinical run was recorded at `3e2a122`; the site-specific card models follow `65503aa` (PY-233). Both revisions and model hashes are recorded in `meta.release`.
+
+## Rebuild a card without rerunning the agents
+
+```sh
+radar card --site mcmed --input /approved/stanford100_longitudinal_cases_v6.json --from-run /approved/stanford100_vnext_run_final.json --case-id VISIT_ID --models /approved/models/mcmed.json --out RADAR_output/card.json
+```
+
+Use the exact input file named by the saved run's checksum. This command reads the existing recommendations, recomputes their displayed scores and confidence, and writes a new local file; it does not call a model service or update the clinician website. A card needs just three trusted files: the site's score, confidence and ICU models (the last is a feature of A4 confidence). Use the full site manifest above, or a card-only manifest with `site` and `review_models`, whose `score`, `confidence` and `icu` entries each contain `file` and `sha256`. In a full manifest, an explicit `review_models` block overrides these three files **only when building cards**; an incomplete block is rejected. There is no cross-site or process-wide model fallback.
+
+For the corrected study cards, MIMIC uses the VM score and ICU models with `confidence_mimic_mac.pkl`; MC-MED uses all three MC-MED VM files. Use a separate site manifest for each. The output records the site, model filenames and hashes, source revision, and input/run checksums. Keep these files local. Installing the public code alone does not reproduce the 200 evaluation visits.
 
 ## Development
 

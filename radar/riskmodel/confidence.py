@@ -23,8 +23,10 @@ when the run had no repeats). Reference labels are the clinicians' actions and o
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import math
+import os
 import pathlib
 import pickle
 
@@ -298,6 +300,13 @@ def fit(pairs, out, abx_window):
                        "base_rate": round(float(y.mean()), 3)}
         bundle["models"][fam] = make().fit(X, y)
         bundle["columns"][fam] = cols
+    import sklearn
+    icu = os.environ.get("RADAR_ICU_MODEL")
+    bundle["fitted"] = {"pairs": [" = ".join(pathlib.Path(x).name for x in spec.split("=", 1)) for spec in pairs],
+                        "icu_model": pathlib.Path(icu).name if icu else None,
+                        "versions": {"sklearn": sklearn.__version__, "numpy": np.__version__},
+                        "date": datetime.date.today().isoformat()}
+    report["fitted"] = bundle["fitted"]
     pathlib.Path(out).parent.mkdir(parents=True, exist_ok=True)
     pathlib.Path(out).write_bytes(pickle.dumps(bundle))
     report["unlabelled_rows"] = {fam: sum(1 for x in rows if x[0] == fam and x[2] is None) for fam in ("A2", "A3", "A4", "R1", "R2", "R3", "R4")}

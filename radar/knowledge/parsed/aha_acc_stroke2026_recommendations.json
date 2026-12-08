@@ -1,0 +1,22 @@
+[
+  {
+    "id": "stroke2026::3_2_1",
+    "guideline": "2026 AHA/ASA Early Management of Acute Ischemic Stroke",
+    "number": 1,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "A",
+    "section": "3.2",
+    "recommendation": "In patients with suspected AIS, emergent brain imaging with NCCT or MRI is recommended on initial evaluation to assess ischemic burden (eg, ASPECTS) and exclude intracranial hemorrhage before initiating reperfusion interventions (see Figure 2)."
+  },
+  {
+    "id": "stroke2026::3_3_1",
+    "guideline": "2026 AHA/ASA Early Management of Acute Ischemic Stroke",
+    "number": 1,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "C-LD",
+    "section": "3.3",
+    "recommendation": "In patients with suspected acute stroke, baseline electrocardiographic assessment is recommended but should not delay initiation of IVT or EVT."
+  }
+]

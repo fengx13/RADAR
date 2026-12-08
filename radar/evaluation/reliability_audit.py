@@ -104,6 +104,30 @@ def classify_evidence_item(
     return {"category": category, "mimic_domain": domain}
 
 
+UNCITED_INTERPRETATION = {"mixed_patient_fact_and_uncited_medical_interpretation", "known_mimic_kb_gap",
+                          "alternative_diagnosis_kb_gap_or_uncertain"}
+
+
+def evidence_kind(category: str) -> str:
+    """PY-179 (ISSUES A1-5): guideline_cited, patient_fact (no citation needed) or uncited_interpretation.
+    An uncited interpretation is kept in the log but treated as a patient fact only: the clinician card shows
+    only the patient finding, and it is not counted as guideline-based."""
+    if category in UNCITED_INTERPRETATION:
+        return "uncited_interpretation"
+    if category == "patient_fact_no_guideline_citation_required":
+        return "patient_fact"
+    if category == "unsupported_or_unclassifiable":
+        return "unclassifiable"
+    return "guideline_cited"
+
+
+def uncited_interpretation_rate(evidence: list[dict]) -> float | None:
+    """Share of evidence items whose interpretation has no guideline citation."""
+    if not evidence:
+        return None
+    return sum(evidence_kind(item["category"]) == "uncited_interpretation" for item in evidence) / len(evidence)
+
+
 def _fingerprint(step: dict) -> str | None:
     attempts = step.get("attempts") or []
     successful = next((attempt for attempt in reversed(attempts) if attempt.get("ok")), None)
@@ -282,6 +306,8 @@ def build_export(paths: list[pathlib.Path]) -> dict:
             "evidence_item_count": len(evidence),
             "null_statement_id_count": sum(item["statement_id_null"] for item in evidence),
             "refined_category_counts": dict(sorted(artifact_counts.items())),
+            "evidence_kind_counts": dict(sorted(Counter(evidence_kind(i["category"]) for i in evidence).items())),
+            "uncited_interpretation_rate": uncited_interpretation_rate(evidence),
         }
         inputs.append({"path": str(path), "sha256": sha256_file(path), "result_count": len(run.get("results") or [])})
         if (run.get("meta") or {}).get("repeats", 1) > 1:
@@ -297,6 +323,8 @@ def build_export(paths: list[pathlib.Path]) -> dict:
             "historical_null_statement_id_count": sum(item["statement_id_null"] for item in all_evidence),
             "evidence_item_count": len(all_evidence),
             "refined_category_counts": dict(sorted(grounding_counts.items())),
+            "evidence_kind_counts": dict(sorted(Counter(evidence_kind(i["category"]) for i in all_evidence).items())),
+            "uncited_interpretation_rate": uncited_interpretation_rate(all_evidence),
             "by_artifact": grounding_by_artifact,
             "note": "Structural/conservative classification; semantic claim matching requires adjudication.",
         },

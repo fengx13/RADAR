@@ -1,8 +1,8 @@
 """Carry accepted T0 model concerns as fallible context, never patient evidence."""
 from __future__ import annotations
-from radar import paths
 
 import json
+from radar.common import paths
 
 
 def uncertainty_audit(trace: list[dict], cutoff) -> dict:

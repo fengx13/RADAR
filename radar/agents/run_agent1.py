@@ -18,19 +18,24 @@ text the model had actually been given, while V2 passed 100%.
 
 Usage:
     export OPENAI_API_KEY=...            # or put it in .env next to this file
-    python -m radar.agents.run_agent1 --model gpt-5-mini
-    python -m radar.agents.run_agent1 --model qwen2.5-32b-instruct --base-url http://localhost:8000/v1
-    python -m radar.agents.run_agent1 --dry-run       # no API calls; exercises graph + validators
+    python -m agents.run_agent1 --model claude-sonnet-5-5
+    python -m agents.run_agent1 --model qwen2.5-32b-instruct --base-url http://localhost:8000/v1
+    python -m agents.run_agent1 --dry-run       # no API calls; exercises graph + validators
 """
 from __future__ import annotations
-from radar import paths
 import argparse, copy, json, os, pathlib, re, sys, time
 
+from radar.common import output_brevity
+from radar.common.prompt_view import prompt_view
 from radar.common import parallel
 from radar.common import model_usage
 from radar.agents.agent1_fact_consistency import fact_consistency_checks
-from radar.common.integration_schema import strip_inference_forbidden
+from radar.common.integration_schema import _time_key, strip_inference_forbidden
 from radar.agents import agent1_bedside_screen
+from radar.common import paths
+from radar.common.guideline_library import extra_statements
+from radar.common.confidence import check_and_label
+from radar.pipeline.event_visibility import event_visible_at
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -55,6 +60,9 @@ for _u in json.loads((paths.PARSED / "sepsis3_propositions.json").read_text(enco
     STMTS[_u["id"]] = {"id": _u["id"], "strength": _u["strength"], "certainty": None,
                        "statement": _u["statement"], "remarks": _u["remarks"],
                        "source": _u["source"]}
+
+# Non-SSC guidelines (KDIGO 2012 AKI, ...), see common/guideline_library.py.
+STMTS.update(extra_statements())
 
 _PHASE0 = paths.DATA / "phase0_cases.json"   # default pilot cases; patient data, outside the repo
 CASES = json.loads(_PHASE0.read_text(encoding="utf-8")) if _PHASE0.exists() else []
@@ -101,8 +109,9 @@ Return one JSON object and nothing else:
     {"patient_finding": "...", "alternative_explanation": "...", "statement_id": null, "quote": null}
   ],
   "missing_information": ["..."],
-  "confidence": "low" | "moderate" | "high"
+  "confidence_pct": <integer 0-100: your probability that an expert clinician reviewing the same information would judge this answer correct>
 }"""
+SYSTEM += output_brevity.RULE  # PY-181
 
 
 def materials(node) -> str:
@@ -128,6 +137,14 @@ def question_for_time(node, decision_time: str) -> str:
             "what is known at triage",
             "what is known by the current reassessment checkpoint",
         )
+        if node.get("id") == "R1":
+            # PY-176 (ISSUES A1-4): pending cultures are not a reason for indeterminate.
+            question += (
+                " Judge suspected infection from the presentation, laboratory results and imaging "
+                "available by the checkpoint; a culture that has not resulted is not by itself a reason "
+                "to answer `indeterminate`. If that information cannot settle the question, "
+                "`indeterminate` remains the right answer; do not answer `no` because a culture is pending."
+            )
         if node.get("id") == "R2":
             question = (
                 "Based only on information available by the current reassessment checkpoint, "
@@ -144,7 +161,10 @@ def question_for_time(node, decision_time: str) -> str:
                 "cause explains it; the competing diagnosis is ranked at R3, not here. Do not infer "
                 "unresulted components yourself. Answer `indeterminate` only when the resulted "
                 "components and bedside findings cannot settle the question, not because cultures, "
-                "imaging or prior values are absent."
+                "imaging or prior values are absent. "
+                "Judge each organ system by its worst value since arrival, including the triage vital "
+                "signs in `presentation_context.triage_vitals` (SOFA-2 counts the worst points within "
+                "24 h); improvement since triage does not remove organ dysfunction already shown."
             )
     return question
 
@@ -173,7 +193,7 @@ def node_output_contract(node: dict) -> str:
         "supporting_evidence": [],
         "opposing_evidence": [],
         "missing_information": [],
-        "confidence": "moderate",
+        "confidence_pct": 60,
     }
     return (
         "\n\nREQUIRED CLOSED-SET FIELD FOR THIS NODE\n"
@@ -215,94 +235,9 @@ def disabled_risk_signal() -> dict:
     return {"enabled": False, "status": "disabled"}
 
 
-def load_risk_signals(path) -> dict:
-    """Load an ESRP mapping artifact and index one usable score per stay_id."""
-    if path is None:
-        return {}
-    data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-    records = data.get("records") if isinstance(data, dict) else data
-    if not isinstance(records, list):
-        raise ValueError("risk-signal file must contain a list or {'records': [...]}")
-    by_stay = {}
-    for rec in records:
-        sid = rec.get("stay_id")
-        if sid is None:
-            raise ValueError("risk-signal record missing stay_id")
-        sid = int(sid)
-        if sid in by_stay:
-            raise ValueError(f"duplicate risk-signal stay_id: {sid}")
-        value = rec.get("esrp_value")
-        if value is None:
-            raise ValueError(f"missing ESRP value for stay_id {sid}")
-        try:
-            value = float(value)
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"non-numeric ESRP value for stay_id {sid}: {value!r}") from exc
-        if not 0 <= value <= 100:
-            raise ValueError(f"ESRP value out of 0-100 range for stay_id {sid}: {value}")
-        if rec.get("t0_safe") is not True:
-            raise ValueError(f"ESRP record is not marked T0-safe for stay_id {sid}")
-        if rec.get("usable") is False:
-            raise ValueError(f"ESRP record is marked unusable for stay_id {sid}")
-        provenance_source = rec.get("source") or data.get("source_esrp_table")
-        source_label = rec.get("source_label") or (
-            f"{provenance_source}::{data.get('esrp_column', 'score_ESRP')}"
-            if provenance_source
-            else "external_mapping::score_ESRP"
-        )
-        by_stay[sid] = {
-            "enabled": True,
-            "status": "available",
-            "name": "ESRP",
-            "value": int(value) if value.is_integer() else value,
-            "output_type": "score",
-            "score_range": [0, 100],
-            "decision_time": "T0",
-            "source_type": "deterministic_score",
-            "source_field": "score_ESRP",
-            "provenance": provenance_source,
-            "source": source_label,
-            "t0_safe": True,
-            "case_id": rec.get("case_id"),
-            "stay_id": sid,
-            "computed_or_existing": rec.get("computed_or_existing", "existing"),
-        }
-    return by_stay
-
-
 def risk_signal_for_case(case, args) -> dict:
-    mode = getattr(args, "risk_signal", "none")
-    if mode == "none" or getattr(args, "decision_time", "T0") != "T0":
-        return disabled_risk_signal()
-    if mode != "esrp":
-        raise ValueError(f"unsupported risk signal: {mode}")
-    mapping = getattr(args, "risk_signal_map", None) or {}
-    sid = case.get("stay_id")
-    if sid is None:
-        return {"enabled": False, "status": "unavailable", "reason": "case_missing_stay_id"}
-    signal = mapping.get(int(sid))
-    if signal is None:
-        return {"enabled": False, "status": "unavailable", "reason": "missing_esrp_for_stay_id", "stay_id": int(sid)}
-    if signal.get("case_id") and signal["case_id"] != case.get("case_id"):
-        return {"enabled": False, "status": "unavailable", "reason": "case_id_mismatch", "stay_id": int(sid)}
-    return copy.deepcopy(signal)
-
-
-def risk_signal_prompt_block(risk_signal: dict, node_id: str) -> str:
-    if not risk_signal or not risk_signal.get("enabled"):
-        return "STRUCTURED T0 RISK SIGNAL\n" + "=" * 60 + "\nNo optional structured risk signal is enabled for this run."
-    return (
-        "STRUCTURED T0 RISK SIGNAL\n"
-        f"{'=' * 60}\n"
-        "ESRP is a triage-time machine-learning risk score derived from pre-test patient information. "
-        "Treat it as an initial risk signal only. It does not establish infection, organ dysfunction, "
-        "shock, or the final sepsis tier. Do not apply any ESRP threshold unless an approved artifact "
-        "is explicitly supplied.\n"
-        "Node safeguards: for R1 it is only general prior context and does not establish suspected infection; "
-        "for R2 it is not evidence of organ dysfunction; for R3 it may inform general prior risk context but "
-        "must not override actual case evidence; for R4 it is not proof of shock or hypoperfusion.\n"
-        f"risk_signal: {json.dumps(risk_signal, ensure_ascii=False, indent=1)}"
-    )
+    """The optional ESRP prompt signal was removed on 2026-10-21 (simplification); always disabled."""
+    return disabled_risk_signal()
 
 
 def risk_signal_trace_fields(risk_signal: dict) -> dict:
@@ -349,9 +284,8 @@ def user_prompt(node, case, materials_text, decision_time="T0", risk_signal=None
     return (f"GUIDELINE STATEMENTS AVAILABLE AT THIS NODE\n"
             f"{'=' * 60}\n{materials_text}\n\n"
             f"{label}\n{'=' * 60}\n"
-            f"{json.dumps(patient_input(case), ensure_ascii=False, indent=1)}\n\n"
+            f"{json.dumps(prompt_view(patient_input(case)), ensure_ascii=False)}\n\n"  # PY-186
             f"{screen_block}"
-            f"{risk_signal_prompt_block(risk_signal or disabled_risk_signal(), node['id'])}\n\n"
             f"QUESTION\n{'=' * 60}\n{question}\n"
             f"allowed answers: {node['allowed_answers']}"
             f"{node_output_contract(node)}")
@@ -401,6 +335,7 @@ def validate(reply: dict, node, materials_text, *, case=None, decision_time="T0"
         return False, ["not_an_object"], stats
     if reply.get("answer") not in node["allowed_answers"]:
         fails.append(f"V1_answer_not_allowed:{reply.get('answer')!r}")
+    fails += check_and_label(reply)
     if node.get("requires_leading_alternative"):
         leading = reply.get("leading_alternative")
         allowed_alternatives = alternative_candidate_ids(node)
@@ -502,7 +437,7 @@ def stub(node, case):
             }],
             "opposing_evidence": [],
             "missing_information": [],
-            "confidence": "low",
+            "confidence_pct": 50,
         }
         if node.get("requires_leading_alternative"):
             requested = mock.get("leading_alternative") if isinstance(mock, dict) else None
@@ -530,13 +465,133 @@ def stub(node, case):
         "supporting_evidence": [{"patient_finding": "stub", "statement_id": sid,
                                  "quote": STMTS[sid]["statement"], "implication": "stub"}],
         "opposing_evidence": [], "missing_information": ["laboratory results"],
-        "confidence": "low"}
+        "confidence_pct": 50}
     if node.get("requires_leading_alternative"):
         reply["leading_alternative"] = "none_identified" if infected else "other_noninfectious"
     return json.dumps(reply)
 
 
 # ----------------------------------------------------------------- graph walk
+def r2_code_decision(node, case, decision_time):
+    """PY-169 (ISSUES A1-1): at a reassessment checkpoint, R2 is answered in code when the SOFA
+    components that have resulted already total >= 2 (computed in pipeline.longitudinal_integration;
+    unresulted components can only raise the total). Otherwise the model answers R2 as before."""
+    if node.get("id") != "R2" or decision_time == "T0":
+        return None
+    state = (case.get("input") or {}).get("checkpoint_state") or {}
+    sofa = state.get("sofa") if isinstance(state, dict) else None
+    if not isinstance(sofa, dict) or sofa.get("sofa_ge_2_established") is not True:
+        return None
+    sid = "sepsis3::organ_dysfunction_criterion"
+    scored = {k: v for k, v in (sofa.get("subscores") or {}).items() if v is not None}
+    return {
+        "answer": "yes",
+        "supporting_evidence": [{
+            "patient_finding": ("SOFA from the results available at this checkpoint: "
+                                + ", ".join(f"{k} {v}" for k, v in scored.items())
+                                + f"; total {sofa.get('total_from_available_components')}"),
+            "statement_id": sid, "quote": STMTS[sid]["statement"],
+            "implication": "SOFA >= 2 from resulted components establishes organ dysfunction (code rule)."}],
+        "opposing_evidence": [],
+        "missing_information": ["baseline SOFA (chronic organ dysfunction cannot be excluded)"]
+                               + [f"{c} not resulted" for c in sofa.get("components_missing") or []],
+        "decided_by": "code_sofa_ge_2",
+    }
+
+
+def current_map(case, decision_time):
+    """Latest mean arterial pressure visible at this decision time (triage at T0, else checkpoint vitals)."""
+    inp = case.get("input") or {}
+    if decision_time == "T0":
+        tv = (inp.get("triage_vitals") or {})
+        if isinstance(tv.get("map"), (int, float)):
+            return float(tv["map"])
+        sbp, dbp = tv.get("sbp"), tv.get("dbp")
+        return (sbp + 2 * dbp) / 3 if isinstance(sbp, (int, float)) and isinstance(dbp, (int, float)) else None
+    vit = ((inp.get("checkpoint_state") or {}).get("vitals") or {})
+    return float(vit["map"]) if isinstance(vit.get("map"), (int, float)) else None
+
+
+def r4_code_decision(node, case, decision_time):
+    """PY-195 (Yana, 2026-10-26): MAP < 65 mm Hg at the decision time answers R4 "yes" in code
+    (Sepsis-3 septic shock criteria and SSC MAP target 65; both in the node scope). Otherwise the
+    model answers R4 as before. R3 still weighs a non-infectious cause of the hypotension.
+    PY-207 (Yana, 2026-11-10, after clinician review by Dave and Mike): one MAP < 65 is "possible,
+    need more data" (a single automated reading may be a measurement error, a wrong cuff size or a
+    low baseline). It is confirmed by a second MAP < 65 or by a resulted lactate >= 2 mmol/L. The
+    answer stays "yes" so the tier logic is unchanged; the confirmation is reported separately."""
+    if node.get("id") != "R4":
+        return None
+    m = current_map(case, decision_time)
+    if m is None or m >= 65:
+        return None
+    confirmation = shock_confirmation(case, decision_time)
+    sid, sid2 = "sepsis3::septic_shock_criteria", "stmt_013"
+    missing = (["repeat blood pressure with a correctly sized cuff", "lactate"]
+               if confirmation == "unconfirmed_single_reading" else [])
+    return {
+        "answer": "yes",
+        "supporting_evidence": [
+            {"patient_finding": f"MAP {m:.0f} mm Hg at {decision_time}", "statement_id": sid,
+             "quote": STMTS[sid]["statement"], "implication": "Hypotension below MAP 65: shock concern (code rule)."},
+            {"patient_finding": f"MAP {m:.0f} mm Hg", "statement_id": sid2, "quote": STMTS[sid2]["statement"],
+             "implication": "Below the SSC initial MAP target of 65 mm Hg."}],
+        "opposing_evidence": ([{"patient_finding": "single blood-pressure reading; not yet repeated",
+                                "statement_id": None, "quote": None,
+                                "implication": "May be a measurement error, a wrong cuff size or a low baseline."}]
+                              if confirmation == "unconfirmed_single_reading" else []),
+        "missing_information": missing + ["response to fluid resuscitation", "repeat lactate"],
+        "decided_by": "code_map_below_65" if confirmation != "unconfirmed_single_reading"
+                      else "code_map_below_65_unconfirmed",
+        "shock_confirmation": confirmation,
+    }
+
+
+def shock_confirmation(case, decision_time):
+    """PY-207: how a MAP < 65 at this decision time is supported.
+    A repeat requires a distinct, earlier MAP measurement visible at this cutoff.
+    The existing lactate evidence and thresholds are unchanged."""
+    if decision_time == "T0":
+        return "unconfirmed_single_reading"
+    inp = case.get("input") or {}
+    state = inp.get("checkpoint_state") or {}
+    trend = state.get("vitals_trend")
+    item = trend.get("map") if isinstance(trend, dict) else None
+    item = item if isinstance(item, dict) else {}
+    latest = (state.get("vitals_metadata") or {}).get("map", {"measurement_time": item.get("latest_time")})
+    cutoff = information_cutoff_for(case, decision_time)
+    if isinstance(latest, dict) and event_visible_at(latest, "measurement_time", cutoff):
+        latest_key = _time_key(latest["measurement_time"])
+
+        def is_earlier_measurement(observation):
+            return (event_visible_at(observation, "measurement_time", cutoff)
+                    and _time_key(observation["measurement_time"])[1] < latest_key[1])
+
+        previous = item.get("previous")
+        if ((item.get("n") or 0) >= 2 and isinstance(previous, (int, float)) and previous < 65
+                and _time_key(item.get("latest_time")) == latest_key
+                and item.get("latest") == (state.get("vitals") or {}).get("map")
+                and is_earlier_measurement({"measurement_time": item.get("previous_time")})):
+            return "confirmed_repeat_map"
+
+        context = inp.get("presentation_context") or {}
+        tv = inp.get("triage_vitals") or context.get("triage_vitals") or {}
+        triage_time = (inp.get("t0_time", case.get("t0_time")) if inp.get("triage_vitals")
+                       else context.get("as_of_time"))
+        triage = {"measurement_time": triage_time, **tv}
+        tmap, sbp, dbp = tv.get("map"), tv.get("sbp"), tv.get("dbp")
+        if not isinstance(tmap, (int, float)) and isinstance(sbp, (int, float)) and isinstance(dbp, (int, float)):
+            tmap = (sbp + 2 * dbp) / 3
+        if isinstance(tmap, (int, float)) and tmap < 65 and is_earlier_measurement(triage):
+            return "confirmed_repeat_map"
+    labs = state.get("labs") if isinstance(state, dict) else None
+    for key in ("lactate_repeat", "lactate_initial"):
+        lab = labs.get(key) if isinstance(labs, dict) else None
+        if isinstance(lab, dict) and isinstance(lab.get("value"), (int, float)) and lab["value"] >= 2:
+            return "confirmed_lactate"
+    return "unconfirmed_single_reading"
+
+
 def run_case(case, client, args):
     decision_time = getattr(args, "decision_time", "T0")
     decision_label = decision_label_for(case, decision_time)
@@ -547,12 +602,19 @@ def run_case(case, client, args):
         guard += 1
         node = dict(GRAPH["nodes"][node_id], id=node_id)
         mats = materials(node)
-        screen = bedside_screen_for(node, case, decision_time,
-                                    getattr(args, "bedside_screen", "on") == "on")
+        screen = bedside_screen_for(node, case, decision_time, True)   # always on (2026-10-21 simplification)
         up = user_prompt(node, case, mats, decision_time, risk_signal, screen)
 
         reply, fails, attempts, tokens = None, ["no_attempt"], [], 0
+        code_reply, stats = (r2_code_decision(node, case, decision_time)
+                             or r4_code_decision(node, case, decision_time)), {}   # PY-195
+        if code_reply is not None:
+            reply, fails = code_reply, []
+            attempts.append({"attempt": 0, "ok": True, "failures": [], "raw": None,
+                             "source": code_reply["decided_by"]})
         for attempt in range(2):                      # one repair retry, then abstain
+            if code_reply is not None:                # PY-169/195: R2/R4 answered in code, no model call
+                break
             base_system = system_for_time(decision_time)
             sys_prompt = base_system if attempt == 0 else base_system + (
                 "\n\nYour previous reply was rejected: " + "; ".join(fails) +
@@ -596,6 +658,8 @@ def run_case(case, client, args):
             return {"case_id": case["case_id"], "result": abstain,
                     "risk_signal": risk_signal, "trace": trace}
         step.update(answer=reply["answer"], reply=reply, ungrounded=stats.get("uncited", 0))
+        if reply.get("decided_by"):
+            step["decided_by"] = reply["decided_by"]
         if node.get("requires_leading_alternative"):
             leading = reply["leading_alternative"]
             step["leading_alternative"] = leading
@@ -618,6 +682,9 @@ def run_case(case, client, args):
         node_id = nxt
 
     terminal = dict(GRAPH["terminals"].get(node_id, {"tier": "error"}))
+    r4_step = next((st for st in trace if st.get("node") == "R4" and st.get("answer") == "yes"), None)
+    if r4_step is not None:                              # PY-207: shock confirmation reported with the tier
+        terminal["shock_confirmation"] = (r4_step.get("reply") or {}).get("shock_confirmation", "model")
     terminal["decision_time"] = decision_label
     terminal["information_cutoff"] = information_cutoff
     terminal["mode"] = "recognition" if decision_time == "T0" else "reassessment"
@@ -633,8 +700,39 @@ def run_case(case, client, args):
             "differ in what R2 and R3 may be answered on, not in their transitions.",
         ]
     terminal["graph_version"] = GRAPH["version"]
+    if getattr(args, "p_sepsis", False):
+        terminal["p_sepsis"], step_p = estimate_p_sepsis(case, trace, terminal, client, args, decision_time)
+        trace.append(step_p)
     return {"case_id": case["case_id"], "terminal": node_id,
             "result": terminal, "risk_signal": risk_signal, "trace": trace}
+
+
+P_SEPSIS_QUESTION = (
+    "Using only the patient information above and the answers already given at each node, estimate the "
+    "probability that this patient has sepsis by Sepsis-3 criteria (suspected infection with acute organ "
+    "dysfunction attributable to it). This number is recorded for calibration analysis; it does not change "
+    "the tier. Reply with JSON only: {\"p_sepsis\": <number between 0 and 1>}"
+)
+
+
+def estimate_p_sepsis(case, trace, terminal, client, args, decision_time):
+    """One extra call after the tier is fixed: a numeric probability for calibration (ECE, Brier).
+    Invalid or missing replies are recorded as None; the tier is never changed."""
+    answers = [{"node": s["node"], "answer": s.get("answer")} for s in trace if s.get("answer") is not None]
+    label = "PATIENT AT TRIAGE" if decision_time == "T0" else "PATIENT AT CURRENT REASSESSMENT CHECKPOINT"
+    user = (f"{label}\n{'=' * 60}\n{json.dumps(patient_input(case), ensure_ascii=False)}\n\n"
+            f"NODE ANSWERS\n{'=' * 60}\n{json.dumps(answers)}\nassigned tier: {terminal.get('tier')}\n\n"
+            f"QUESTION\n{'=' * 60}\n{P_SEPSIS_QUESTION}")
+    if args.dry_run:
+        raw, tok = json.dumps({"p_sepsis": {"unlikely_sepsis": 0.05, "possible_sepsis": 0.3,
+                                            "probable_sepsis": 0.7, "definite_sepsis": 0.9}.get(terminal.get("tier"), 0.5)}), 0
+    else:
+        raw, tok = call_model(client, args.model, system_for_time(decision_time), user, args.temperature, args.seed)
+    reply = parse_json(raw) or {}
+    p = reply.get("p_sepsis")
+    p = float(p) if isinstance(p, (int, float)) and 0 <= p <= 1 else None
+    return p, {"node": "P_SEPSIS", "title": "calibration probability (does not change the tier)",
+               "attempts": [{"attempt": 0, "ok": p is not None, "raw": raw}], "tokens": tok or 0, "p_sepsis": p}
 
 
 def load_cases(path):
@@ -650,7 +748,7 @@ def load_cases(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="gpt-5-mini")
+    ap.add_argument("--model", default="claude-sonnet-5-5")
     ap.add_argument("--base-url", default=None, help="set for vLLM / local servers")
     ap.add_argument("--temperature", type=float, default=0.0,
                     help="dropped automatically if the model refuses it (gpt-5*, o*)")
@@ -663,19 +761,12 @@ def main():
                     help="T1 is a legacy reassessment label; checkpoint uses the supplied checkpoint id")
     ap.add_argument("--infile", default=None,
                     help="optional case JSON; defaults to the frozen Phase-0 cases")
-    ap.add_argument("--risk-signal", choices=("none", "esrp"), default="none",
-                    help="optional structured T0 risk prior; baseline none is the default")
-    ap.add_argument("--risk-signal-file", default=str(paths.DATA / "phase0_esrp_mapping.json"),
-                    help="ESRP mapping artifact used only when --risk-signal esrp")
-    ap.add_argument("--bedside-screen", choices=("on", "off"), default="on",
-                    help="R2 at T0: hand the model a deterministic RR/SBP/SpO2 criterion screen (PY-124); off for ablation")
     ap.add_argument("--preview-prompts", action="store_true",
                     help="print prompt previews without calling a model or writing results")
     ap.add_argument("--preview-case-id", default=None,
                     help="limit --preview-prompts to one case_id")
     ap.add_argument("--out", default=str(paths.DATA / "phase0_agent1_run.json"))
     args = ap.parse_args()
-    args.risk_signal_map = load_risk_signals(args.risk_signal_file) if args.risk_signal == "esrp" else {}
 
     cases = load_cases(args.infile) if args.infile else CASES
     if args.preview_prompts:
@@ -686,10 +777,10 @@ def main():
             risk_signal = risk_signal_for_case(case, args)
             node_id = GRAPH["entry"]
             node = dict(GRAPH["nodes"][node_id], id=node_id)
-            print(f"--- PROMPT PREVIEW {case.get('case_id')} {node_id} risk_signal={args.risk_signal} ---")
+            print(f"--- PROMPT PREVIEW {case.get('case_id')} {node_id} ---")
             print(user_prompt(node, case, materials(node), args.decision_time, risk_signal,
                               bedside_screen_for(node, case, args.decision_time,
-                                                 args.bedside_screen == "on")))
+                                                 True)))
             shown += 1
         if shown == 0:
             raise SystemExit("no cases matched --preview-case-id")
@@ -759,13 +850,7 @@ def main():
             "graph_version": GRAPH["version"], "guideline": GRAPH["guideline"],
             "decision_time": args.decision_time,
             "mode": "recognition" if args.decision_time == "T0" else "reassessment",
-            "risk_signal": {
-                "mode": args.risk_signal,
-                "enabled": args.risk_signal == "esrp",
-                "file": args.risk_signal_file if args.risk_signal == "esrp" else None,
-                "source_field": "score_ESRP" if args.risk_signal == "esrp" else None,
-                "source_type": "deterministic_score" if args.risk_signal == "esrp" else None,
-            },
+            "risk_signal": {"mode": "none", "enabled": False},
             "n_statements_in_library": len(STMTS), "repeats": args.repeats,
             "repeat_tiers": repeat_tiers, "seconds": round(time.time() - t0, 1)}
     if not args.dry_run and not CAPS["temperature"]:

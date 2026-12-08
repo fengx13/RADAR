@@ -6,9 +6,9 @@ in the inference-safe payload and repairs only explicitly registered,
 unambiguous aliases.
 """
 from __future__ import annotations
-from radar import paths
 
 import copy
+from radar.common import paths
 
 
 FORBIDDEN_ROOTS = {"truth", "outcomes", "evaluation_only"}

@@ -9,7 +9,8 @@ from radar.pipeline.event_visibility import event_available_time, event_visible_
 from radar.common.integration_schema import strip_inference_forbidden
 
 
-CONTRACT_VERSION = "agent3_observed_antimicrobials_v1"
+CONTRACT_VERSION = "agent3_observed_antimicrobials_v2"
+DISPENSING_QUALIFICATION = "ED dispensing time; administration time not separately recorded"
 RECORD_FIELDS = (
     "administration_time", "available_time", "documentation_time",
     "agent", "medication", "dose", "dose_unit", "route", "administered", "status",
@@ -52,6 +53,11 @@ def _visible_record(event: Any, cutoff: Any) -> dict | None:
                 return None
     record = _scalar_fields(event, RECORD_FIELDS)
     record["provenance"] = _scalar_fields(provenance, PROVENANCE_FIELDS)
+    # Retain the extractor's exact source limitation, not arbitrary note text.
+    if (provenance.get("source_table") == "ed.pyxis"
+            and event.get("status") == "dispensed_in_ed"
+            and provenance.get("note") == DISPENSING_QUALIFICATION):
+        record["provenance"]["source_qualification"] = DISPENSING_QUALIFICATION
     record["effective_available_time"] = event_available_time(event, "administration_time")
     return record
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Conservative Agent 4 early-disposition runner at T0."""
 from __future__ import annotations
-from radar import paths
 
 import argparse
+from radar.common import output_brevity
 from radar.common import model_usage
 import copy
 import json
@@ -17,8 +17,10 @@ from radar.common import parallel
 
 from radar.common.integration_schema import _time_key, strip_inference_forbidden, time_at_or_before
 from radar.common.field_addressing import available_field_paths, canonicalize_reply_fields
+from radar.common.confidence import check_and_label, label as confidence_label
 from radar.common.run_provenance import model_runtime_metadata, new_run_metadata
 from radar.agents.agent4_node_context import prior_uncertainty_prompt, uncertainty_audit
+from radar.common import paths
 
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -76,8 +78,10 @@ Return one JSON object:
   "key_reasons": [{"field": "...", "detail": "..."}],
   "unresolved_risks": [{"field": "...", "detail": "..."}],
   "missing_information": ["..."],
-  "escalation_trigger": "string or null"
+  "escalation_trigger": "string or null",
+  "confidence_pct": <integer 0-100: your probability that an expert clinician reviewing the same information would judge this answer correct>
 }"""
+SYSTEM += output_brevity.RULE  # PY-181
 
 
 def safe_print(text: str):
@@ -216,8 +220,6 @@ def evaluate_t0_icu_triggers(payload: dict) -> dict:
         },
         "governance_exclusions": governance_exclusions,
         "tier_b_inactive_at_t0": [
-            "ICU4_post_resuscitation_hypotension",
-            "ICU5_post_resuscitation_lactate",
             "ICU6_hypoxemia_despite_oxygen",
         ],
     }
@@ -255,9 +257,9 @@ def user_prompt(node: dict, payload: dict, *, prior_trace: list[dict] | None = N
         f"SCHEMA-GROUNDED EVIDENCE FIELD PATHS\n{'=' * 60}\n"
         "Every key_reasons/unresolved_risks field must be selected exactly from this list. "
         "Do not invent or shorten a path.\n"
-        f"{json.dumps(allowed_paths, ensure_ascii=False, indent=1)}\n\n"
+        f"{json.dumps(allowed_paths, ensure_ascii=False)}\n\n"
         f"T0 INFERENCE-SAFE PAYLOAD\n{'=' * 60}\n"
-        f"{json.dumps(safe_payload, ensure_ascii=False, indent=1)}"
+        f"{json.dumps(safe_payload, ensure_ascii=False)}"
         + prior_uncertainty_prompt(node["id"], prior_trace or [],
                                    safe_payload.get("information_cutoff", safe_payload.get("t0_time", 0.0)))
     )
@@ -306,6 +308,8 @@ def dry_reply(node: dict, payload: dict):
             "missing_information": ["synthetic dry-run answer not supplied"],
             "escalation_trigger": None,
         }
+    if isinstance(answer, dict):
+        answer = {**answer, "confidence_pct": answer.get("confidence_pct", 50)}
     return json.dumps(answer, ensure_ascii=False)
 
 
@@ -330,9 +334,31 @@ def validate_reply(reply: dict, node: dict, payload: dict) -> tuple[bool, list[s
                 failures.append(f"V3_reason_field_not_allowed:{field}")
             elif not _resolve(safe, field)[1]:
                 failures.append(f"V3_reason_field_missing:{field}")
+    failures += check_and_label(reply)
     if node["id"] == "D4_T0" and reply.get("answer") == "discharge" and not reply.get("escalation_trigger"):
         failures.append("V4_discharge_requires_escalation_trigger")
     return not failures, failures
+
+
+def retry_path_hints(failures: list[str], payload: dict) -> list[str]:
+    """PY-200: for each rejected reason field, name the allowed path(s) it most likely meant.
+
+    Only a hint in the retry prompt; validation is unchanged. A candidate must keep the first segment and end
+    with the same remaining segments (a dropped middle segment such as prior_history); otherwise none is given.
+    """
+    allowed = available_field_paths(sanitize_t0_payload(payload), decision_point="T0")
+    hints: list[str] = []
+    for failure in failures:
+        if not failure.startswith("V3_reason_field_not_allowed:"):
+            continue
+        field = failure.split(":", 1)[1]
+        head, _, tail = field.partition(".")
+        if not tail:
+            continue
+        matches = sorted(p for p in allowed if p.startswith(head + ".") and p.endswith("." + tail) and p != field)
+        if matches:
+            hints.append(f"{field} is not a field; use {' or '.join(matches[:3])}")
+    return hints
 
 
 def terminal_output(terminal_id: str, trace: list[dict], detail: dict | None = None) -> dict:
@@ -356,6 +382,9 @@ def terminal_output(terminal_id: str, trace: list[dict], detail: dict | None = N
             "escalation_trigger": detail.get("escalation_trigger"),
             "abstain_reason": detail.get("abstain_reason"),
             "pipeline_alarm": bool(detail.get("pipeline_alarm", False)),
+            # model-answered terminal: the deciding node's self-reported confidence; deterministic gates: None
+            "confidence_pct": detail.get("confidence_pct"),
+            "confidence": confidence_label(detail.get("confidence_pct")) if detail.get("confidence_pct") is not None else None,
         },
         "trace": trace,
         "uncertainty_audit": uncertainty_audit(trace, cutoff),
@@ -431,6 +460,9 @@ def run_case(payload: dict, client, args) -> dict:
         prompt = user_prompt(node, payload, prior_trace=trace)
         for attempt in range(2):
             system = SYSTEM if attempt == 0 else SYSTEM + "\n\nPrevious reply rejected: " + "; ".join(failures)
+            hints = retry_path_hints(failures, payload) if attempt else []
+            if hints:
+                system += "\nField paths: " + "; ".join(hints)
             raw, used = (dry_reply(node, payload), 0) if args.dry_run else call_model(
                 client, args.model, system, prompt, args.temperature
             )
@@ -494,7 +526,7 @@ def main():
     parser.add_argument("--out", default=str(paths.DATA / "agent4_t0_run.json"))
     parser.add_argument("--dry-run", action="store_true")
     parallel.add_workers_argument(parser)
-    parser.add_argument("--model", default="gpt-5-mini")
+    parser.add_argument("--model", default="claude-sonnet-5-5")
     parser.add_argument("--base-url", default=None)
     parser.add_argument("--temperature", type=float, default=0.0)
     args = parser.parse_args()

@@ -17,6 +17,10 @@ def _git_state(root: pathlib.Path) -> dict:
             "code_commit_source": "RADAR_CODE_COMMIT",
             "code_dirty": None,
         }
+    # A venv can be inside an unrelated Git checkout. Only inspect the actual project clone.
+    if not ((root.parent / ".git").exists() and (root.parent / "pyproject.toml").is_file()
+            and root.name == "radar"):
+        return {"code_commit": None, "code_commit_source": "installed_package", "code_dirty": None}
     try:
         commit = subprocess.run(
             ["git", "-C", str(root), "rev-parse", "HEAD"],

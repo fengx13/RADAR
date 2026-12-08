@@ -1,0 +1,32 @@
+[
+  {
+    "id": "ats_cap2026::Question_1",
+    "guideline": "ATS CAP 2026",
+    "label": "Question 1",
+    "strength": "conditional",
+    "direction": "for",
+    "certainty": "low",
+    "remarks": [],
+    "recommendation": "For adults with suspected CAP, we suggest lung ultrasound is an acceptable diagnostic alternative to chest radiography in medical centers where appropriate clinical expertise exists"
+  },
+  {
+    "id": "ats_cap2026::Question_2.3",
+    "guideline": "ATS CAP 2026",
+    "label": "Question 2.3",
+    "strength": "conditional",
+    "direction": "for",
+    "certainty": "very low",
+    "remarks": [],
+    "recommendation": "For adult inpatients with clinical and imaging evidence of nonsevere CAP who have a positive test result for a respiratory virus, we suggest prescribing empiric antibiotics because of concern for bacterial-viral coinfection"
+  },
+  {
+    "id": "ats_cap2026::Question_2.4",
+    "guideline": "ATS CAP 2026",
+    "label": "Question 2.4",
+    "strength": "conditional",
+    "direction": "for",
+    "certainty": "very low",
+    "remarks": [],
+    "recommendation": "For adult inpatients with clinical and imaging evidence of severe CAP who have a positive test result for a respiratory virus, we suggest prescribing empiric antibiotics because of concern for bacterial-viral coinfection"
+  }
+]

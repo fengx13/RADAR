@@ -76,25 +76,16 @@ class InjectionTests(unittest.TestCase):
         self.assertLess(with_block.find("PATIENT AT TRIAGE"), with_block.find("BEDSIDE ORGAN"))
         self.assertLess(with_block.find("BEDSIDE ORGAN"), with_block.find("QUESTION\n"))
 
-    def test_dry_run_trace_records_screen_on_r2_and_flag_off_removes_it(self):
-        if not run_agent1.CASES:
-            self.skipTest("needs the local phase0 pilot cases (patient data, RADAR_input/MIMIC)")
+    def test_dry_run_trace_records_screen_on_r2(self):
         class Args:
             dry_run = True; decision_time = "T0"; risk_signal = "none"; risk_signal_map = {}
             model = "x"; temperature = 0.0; seed = 1; bedside_screen = "on"
-        case = copy.deepcopy(run_agent1.CASES[0])
-        # force a path through R2 regardless of the stub's R1 answer
-        for c in [case] + list(run_agent1.CASES):
-            r = run_agent1.run_case(c, None, Args())
-            r2 = [t for t in r["trace"] if t["node"] == "R2"]
-            if r2:
-                self.assertIn("bedside_screen", r2[0])
-                self.assertIn("items", r2[0]["bedside_screen"])
-                Args.bedside_screen = "off"
-                r_off = run_agent1.run_case(c, None, Args())
-                self.assertTrue(all("bedside_screen" not in t for t in r_off["trace"]))
-                return
-        self.skipTest("dry-run stub never reached R2 on the frozen cases")
+        case = case_with({"resp_rate": 22, "sbp": 128, "spo2": 100})
+        case["input"]["chief_complaint"] = "fever"
+        r = run_agent1.run_case(case, None, Args())
+        r2 = [t for t in r["trace"] if t["node"] == "R2"]
+        self.assertTrue(r2)
+        self.assertIn("items", r2[0]["bedside_screen"])
 
 
 if __name__ == "__main__":

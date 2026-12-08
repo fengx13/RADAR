@@ -1,0 +1,1567 @@
+{
+ "note": "Approved exact, reversible edits to frozen clinical-policy files (newest last). check_snapshot reverses them newest-first back to the approved bytes, so every other change is still caught. Add an entry with scripts/register_policy_extension.py. Cleared at the 2026-10-21 re-baseline (PY-144).",
+ "entries": [
+  {
+   "date": "2026-10-23",
+   "file": "pipeline/longitudinal_integration.py",
+   "change": "PY-159: numbers-only vital-sign trend from repeated ED measurements",
+   "approved_by": "Hema",
+   "pairs": [
+    [
+     "\nVITAL_TREND_FIELDS = (\"sbp\", \"map\", \"resp_rate\", \"spo2\", \"heart_rate\")\n\n\ndef _vital_change(latest: Any, earlier: Any) -> float | None:\n    numeric = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (latest, earlier))\n    return round(latest - earlier, 2) if numeric else None\n\n\ndef _vitals_trend(vital_events: list[dict], cutoff_time: Any) -> dict:\n    \"\"\"Numbers-only vital-sign trend from the measurements visible by the cutoff (PY-159).\n\n    Per vital: count, latest value and time, and with two or more measurements the first and\n    previous values, their times and the changes. No direction labels or thresholds. With fewer\n    than two measurements of every vital the trend is pending; later measurements are never used.\n    \"\"\"\n    boundary = _time_key(cutoff_time)\n    trend: dict[str, Any] = {}\n    for field in VITAL_TREND_FIELDS:\n        series = []\n        for event in vital_events:\n            key = _time_key(event.get(\"measurement_time\"))\n            if (event.get(field) is None or key is None or boundary is None or key[0] != boundary[0]\n                    or not event_visible_at(event, \"measurement_time\", cutoff_time)):\n                continue\n            series.append((key[1], event))\n        if not series:\n            continue\n        series.sort(key=lambda pair: pair[0])\n        first, latest = series[0][1], series[-1][1]\n        item = {\"n\": len(series), \"latest\": latest[field], \"latest_time\": latest.get(\"measurement_time\")}\n        if len(series) >= 2:\n            previous = series[-2][1]\n            item.update({\n                \"first\": first[field], \"first_time\": first.get(\"measurement_time\"),\n                \"previous\": previous[field], \"previous_time\": previous.get(\"measurement_time\"),\n                \"change_since_previous\": _vital_change(latest[field], previous[field]),\n                \"change_since_first\": _vital_change(latest[field], first[field]),\n            })\n        trend[field] = item\n    if not trend:\n        return {\"status\": \"unavailable\", \"value\": None,\n                \"provenance\": provenance(\"unavailable\", note=\"no vital-sign measurement visible by checkpoint cutoff\")}\n    if all(item[\"n\"] < 2 for item in trend.values()):\n        return {\"status\": \"pending\", \"value\": None, \"reason\": \"a trend needs at least two measurements of a vital sign\",\n                \"provenance\": provenance(\"pending\", note=\"only one measurement per vital sign visible by checkpoint cutoff\")}\n    return {\"status\": \"available\", **trend,\n            \"provenance\": provenance(\"deterministic_derived\",\n                                     note=\"computed from recorded ED vital signs visible by checkpoint cutoff; numbers only\")}\n\n\n",
+     "\n"
+    ],
+    [
+     "        state[\"vitals_trend\"] = latest_vital.get(\"trend\")\n    elif vital_events:\n        state[\"vitals_trend\"] = _vitals_trend(vital_events, cutoff_time)\n",
+     "        state[\"vitals_trend\"] = latest_vital.get(\"trend\")\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-23",
+   "file": "pipeline/longitudinal_integration.py",
+   "change": "PY-162: optional Agent 1 leading alternative in downstream context",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\ndef agent1_leading_alternative(agent1_run: dict | None):\n    \"\"\"The named leading alternative from the last R3 node Agent 1 answered (None if it answered none).\"\"\"\n    found = None\n\n    def search(obj):\n        nonlocal found\n        if isinstance(obj, dict):\n            if isinstance(obj.get(\"leading_alternative\"), str):\n                found = obj[\"leading_alternative\"]\n            for value in obj.values():\n                search(value)\n        elif isinstance(obj, list):\n            for value in obj:\n                search(value)\n\n    for entry in (agent1_run or {}).get(\"trace\") or []:\n        if isinstance(entry, dict) and str(entry.get(\"node\", \"\")).startswith(\"R3\"):\n            search(entry)\n    return found\n\n\ndef build_agent1_context(agent1_run: dict | None, decision_time: str = \"T0\",\n                         include_alternative: bool = False) -> dict:\n    \"\"\"Expose only the approved recognition result to downstream agents.\n\n    include_alternative (PY-162, off by default) adds Agent 1's named leading alternative diagnosis.\n    \"\"\"\n",
+     "\ndef build_agent1_context(agent1_run: dict | None, decision_time: str = \"T0\") -> dict:\n    \"\"\"Expose only the approved recognition result to downstream agents.\"\"\"\n"
+    ],
+    [
+     "    result = _agent_result(agent1_run)\n    context = {\n",
+     "    result = _agent_result(agent1_run)\n    return {\n"
+    ],
+    [
+     "    }\n    if include_alternative:\n        context[\"leading_alternative\"] = agent1_leading_alternative(agent1_run)\n    return context\n",
+     "    }\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-23",
+   "file": "agents/run_agent2.py",
+   "change": "PY-162: Agent 2 sees the leading alternative when passed",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "    source = strip_inference_forbidden(case.get(\"agent1_context\") or {})\n    context = {\n",
+     "    source = strip_inference_forbidden(case.get(\"agent1_context\") or {})\n    return {\n"
+    ],
+    [
+     "    }\n    if \"leading_alternative\" in source:   # only when the run passes it (PY-162)\n        context[\"leading_alternative\"] = source[\"leading_alternative\"]\n    return context\n",
+     "    }\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-23",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-162: --downstream-context ablation flag (default none)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "    assemble_t0_agent4_state,\n    agent1_leading_alternative,\n",
+     "    assemble_t0_agent4_state,\n"
+    ],
+    [
+     "    consistency_temperature: float = 1.0,\n    downstream_context: str = \"none\",\n",
+     "    consistency_temperature: float = 1.0,\n"
+    ],
+    [
+     "        consistency_temperature=consistency_temperature,\n        downstream_context=downstream_context,\n",
+     "        consistency_temperature=consistency_temperature,\n"
+    ],
+    [
+     "\n    pass_context = getattr(config, \"downstream_context\", \"none\") == \"alt_comorb\"   # PY-162 ablation arm\n    a1_context = build_agent1_context(envelope[\"agent1_t0\"], \"T0\", include_alternative=pass_context)\n",
+     "\n    a1_context = build_agent1_context(envelope[\"agent1_t0\"], \"T0\")\n"
+    ],
+    [
+     "                \"agent1_result\": checkpoint[\"agent1_reassessment\"].get(\"result\"),\n                **({\"agent1_leading_alternative\": (agent1_leading_alternative(checkpoint[\"agent1_reassessment\"])\n                                                   or agent1_leading_alternative(envelope[\"agent1_t0\"])),\n                    \"comorbidities\": copy.deepcopy(envelope[\"t0_state\"].get(\"comorbidities\"))}\n                   if getattr(config, \"downstream_context\", \"none\") == \"alt_comorb\" else {}),\n",
+     "                \"agent1_result\": checkpoint[\"agent1_reassessment\"].get(\"result\"),\n"
+    ],
+    [
+     "    parser.add_argument(\"--consistency-temperature\", type=float, default=1.0)\n    parser.add_argument(\"--downstream-context\", choices=(\"none\", \"alt_comorb\"), default=\"none\",\n                        help=\"ablation (PY-162): alt_comorb also passes Agent 1's named leading alternative to \"\n                             \"Agent 2 and Agent 3, and the T0 comorbidities to Agent 3\")\n",
+     "    parser.add_argument(\"--consistency-temperature\", type=float, default=1.0)\n"
+    ],
+    [
+     "        consistency_temperature=args.consistency_temperature,\n        downstream_context=args.downstream_context,\n",
+     "        consistency_temperature=args.consistency_temperature,\n"
+    ],
+    [
+     "            \"p_sepsis\": args.p_sepsis,\n            \"downstream_context\": args.downstream_context,\n",
+     "            \"p_sepsis\": args.p_sepsis,\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "file": "agents/run_agent1.py",
+   "change": "PY-166: compact JSON in the A1 prompt (no indentation; same content)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "            f\"{label}\\n{'=' * 60}\\n\"\n            f\"{json.dumps(patient_input(case), ensure_ascii=False)}\\n\\n\"\n",
+     "            f\"{label}\\n{'=' * 60}\\n\"\n            f\"{json.dumps(patient_input(case), ensure_ascii=False, indent=1)}\\n\\n\"\n"
+    ],
+    [
+     "    label = \"PATIENT AT TRIAGE\" if decision_time == \"T0\" else \"PATIENT AT CURRENT REASSESSMENT CHECKPOINT\"\n    user = (f\"{label}\\n{'=' * 60}\\n{json.dumps(patient_input(case), ensure_ascii=False)}\\n\\n\"\n",
+     "    label = \"PATIENT AT TRIAGE\" if decision_time == \"T0\" else \"PATIENT AT CURRENT REASSESSMENT CHECKPOINT\"\n    user = (f\"{label}\\n{'=' * 60}\\n{json.dumps(patient_input(case), ensure_ascii=False, indent=1)}\\n\\n\"\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "file": "agents/run_agent2.py",
+   "change": "PY-166: compact JSON in the A2 prompt (no indentation; same content)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "        )\n        + json.dumps(upstream_recognition_context(case), ensure_ascii=False)\n",
+     "        )\n        + json.dumps(upstream_recognition_context(case), ensure_ascii=False, indent=1)\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "file": "agents/run_agent4_t0.py",
+   "change": "PY-166: compact JSON in the A4 T0 prompt (no indentation; same content)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "        \"Do not invent or shorten a path.\\n\"\n        f\"{json.dumps(allowed_paths, ensure_ascii=False)}\\n\\n\"\n",
+     "        \"Do not invent or shorten a path.\\n\"\n        f\"{json.dumps(allowed_paths, ensure_ascii=False, indent=1)}\\n\\n\"\n"
+    ],
+    [
+     "        f\"T0 INFERENCE-SAFE PAYLOAD\\n{'=' * 60}\\n\"\n        f\"{json.dumps(safe_payload, ensure_ascii=False)}\"\n",
+     "        f\"T0 INFERENCE-SAFE PAYLOAD\\n{'=' * 60}\\n\"\n        f\"{json.dumps(safe_payload, ensure_ascii=False, indent=1)}\"\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "file": "agents/run_agent1.py",
+   "change": "PY-169: R2 answered in code at a checkpoint when SOFA >= 2 is established from resulted components (ISSUES A1-1)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "# ----------------------------------------------------------------- graph walk\ndef r2_code_decision(node, case, decision_time):\n    \"\"\"PY-169 (ISSUES A1-1): at a reassessment checkpoint, R2 is answered in code when the SOFA\n    components that have resulted already total >= 2 (computed in pipeline.longitudinal_integration;\n    unresulted components can only raise the total). Otherwise the model answers R2 as before.\"\"\"\n    if node.get(\"id\") != \"R2\" or decision_time == \"T0\":\n        return None\n    state = (case.get(\"input\") or {}).get(\"checkpoint_state\") or {}\n    sofa = state.get(\"sofa\") if isinstance(state, dict) else None\n    if not isinstance(sofa, dict) or sofa.get(\"sofa_ge_2_established\") is not True:\n        return None\n    sid = \"sepsis3::organ_dysfunction_criterion\"\n    scored = {k: v for k, v in (sofa.get(\"subscores\") or {}).items() if v is not None}\n    return {\n        \"answer\": \"yes\",\n        \"supporting_evidence\": [{\n            \"patient_finding\": (\"SOFA from the results available at this checkpoint: \"\n                                + \", \".join(f\"{k} {v}\" for k, v in scored.items())\n                                + f\"; total {sofa.get('total_from_available_components')}\"),\n            \"statement_id\": sid, \"quote\": STMTS[sid][\"statement\"],\n            \"implication\": \"SOFA >= 2 from resulted components establishes organ dysfunction (code rule).\"}],\n        \"opposing_evidence\": [],\n        \"missing_information\": [\"baseline SOFA (chronic organ dysfunction cannot be excluded)\"]\n                               + [f\"{c} not resulted\" for c in sofa.get(\"components_missing\") or []],\n        \"decided_by\": \"code_sofa_ge_2\",\n    }\n\n\n",
+     "# ----------------------------------------------------------------- graph walk\n"
+    ],
+    [
+     "        reply, fails, attempts, tokens = None, [\"no_attempt\"], [], 0\n        code_reply, stats = r2_code_decision(node, case, decision_time), {}\n        if code_reply is not None:\n            reply, fails = code_reply, []\n        for attempt in range(0 if code_reply is not None else 2):   # one repair retry, then abstain\n",
+     "        reply, fails, attempts, tokens = None, [\"no_attempt\"], [], 0\n        for attempt in range(2):                      # one repair retry, then abstain\n"
+    ],
+    [
+     "        step.update(answer=reply[\"answer\"], reply=reply, ungrounded=stats.get(\"uncited\", 0))\n        if reply.get(\"decided_by\"):\n            step[\"decided_by\"] = reply[\"decided_by\"]\n",
+     "        step.update(answer=reply[\"answer\"], reply=reply, ungrounded=stats.get(\"uncited\", 0))\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "file": "agents/run_agent1.py",
+   "change": "PY-169: keep the attempt loop header; skip the model call inside it when R2 is code-answered",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "            reply, fails = code_reply, []\n        for attempt in range(2):                      # one repair retry, then abstain\n            if code_reply is not None:                # PY-169: R2 answered in code, no model call\n                break\n",
+     "            reply, fails = code_reply, []\n        for attempt in range(0 if code_reply is not None else 2):   # one repair retry, then abstain\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "file": "knowledge/graph/agent4_disposition_graph.json",
+   "change": "PY-170: a pending blood culture no longer blocks or holds the disposition (D3, D4); decided by Yana 2026-10-26 (ISSUES A4-4)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "   \"blockable_fields\": [\n    \"patient_state.labs.lactate_repeat\",\n",
+     "   \"blockable_fields\": [\n    \"patient_state.labs.culture_result\",\n    \"patient_state.labs.lactate_repeat\",\n"
+    ],
+    [
+     "   },\n   \"blockable_fields\": [\n    \"patient_state.vitals.sbp\",\n    \"patient_state.vitals.map\",\n    \"patient_state.vitals.resp_rate\",\n    \"patient_state.vitals.spo2\",\n    \"patient_state.oxygen_requirement\",\n    \"patient_state.labs.lactate_initial\",\n    \"patient_state.labs.lactate_repeat\",\n    \"patient_state.labs.imaging_result\",\n    \"patient_state.treatment_response\",\n    \"patient_state.vitals_trend\",\n    \"agent1.tier\",\n    \"agent1.shock_concern\",\n    \"workup_state.pending_workup\",\n    \"treatment_state.ongoing_treatment\",\n    \"treatment_state.treatment_response_flag\"\n   ],\n",
+     "   },\n   \"blockable_fields\": [\n    \"patient_state.vitals.sbp\",\n    \"patient_state.vitals.map\",\n    \"patient_state.vitals.resp_rate\",\n    \"patient_state.vitals.spo2\",\n    \"patient_state.oxygen_requirement\",\n    \"patient_state.labs.lactate_initial\",\n    \"patient_state.labs.lactate_repeat\",\n    \"patient_state.labs.culture_result\",\n    \"patient_state.labs.imaging_result\",\n    \"patient_state.treatment_response\",\n    \"patient_state.vitals_trend\",\n    \"agent1.tier\",\n    \"agent1.shock_concern\",\n    \"workup_state.pending_workup\",\n    \"treatment_state.ongoing_treatment\",\n    \"treatment_state.treatment_response_flag\"\n   ],\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "file": "agents/run_agent3.py",
+   "change": "PY-171: TX1 deferred in code for possible sepsis without shock unless A1 R1 = yes (ISSUES A3-1, option A, Yana 2026-10-26)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\ndef tx1_code_decision(node_id, case):\n    \"\"\"PY-170/171 (ISSUES A3-1, option A chosen by Yana 2026-10-26): for possible sepsis without shock,\n    TX1 is \"defer_and_monitor\" in code unless Agent 1 answered R1 (evidence to suspect infection) \"yes\".\n    The TX1 rule already reads \"within_3h only after a time-limited rapid investigation if concern for\n    infection persists\"; R1 is that concern. Otherwise the model answers TX1 as before.\"\"\"\n    if node_id != \"TX1\":\n        return None\n    inp = case.get(\"input\") or {}\n    a1 = inp.get(\"agent1_result\") or {}\n    if a1.get(\"tier\") != \"possible_sepsis\" or a1.get(\"shock_concern\") not in (False, None, \"no\"):\n        return None\n    infection = inp.get(\"agent1_infection_evidence\")\n    if infection == \"yes\":\n        return None\n    sid = \"stmt_018\"\n    return {\n        \"answer\": \"defer_and_monitor\",\n        \"supporting_evidence\": [{\n            \"patient_finding\": (f\"Agent 1 tier possible_sepsis without shock; evidence to suspect infection \"\n                                f\"(R1) = {infection!r}, not yes\"),\n            \"statement_id\": sid, \"quote_ref\": sid, \"quote\": STMTS[sid][\"statement\"],\n            \"implication\": \"Concern for infection is not established; continue rapid investigation and \"\n                           \"reassess at the next checkpoint (code rule).\",\n            \"quote_source\": \"deterministic_statement_lookup\"}],\n        \"opposing_evidence\": [],\n        \"missing_information\": [\"evidence that infection is the suspected cause (Agent 1 R1)\"],\n        \"decided_by\": \"code_possible_without_infection_evidence\",\n    }\n\n\n",
+     "\n"
+    ],
+    [
+     "\n        code_reply = tx1_code_decision(node_id, case)\n        if code_reply is not None:\n            reply = code_reply\n            attempts.append({\"attempt\": 0, \"ok\": True, \"failures\": [], \"raw\": None,\n                             \"source\": code_reply[\"decided_by\"]})\n",
+     "\n"
+    ],
+    [
+     "        ):\n            if code_reply is not None:                # PY-171: TX1 answered in code, no model call\n                break\n",
+     "        ):\n"
+    ],
+    [
+     "\n        if reply.get(\"decided_by\"):\n            step[\"decided_by\"] = reply[\"decided_by\"]\n",
+     "\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-171: Agent 3 input carries Agent 1's R1 answer (agent1_infection_evidence) for the TX1 code rule (ISSUES A3-1)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "                \"agent1_result\": checkpoint[\"agent1_reassessment\"].get(\"result\"),\n                \"agent1_infection_evidence\": next((s.get(\"answer\") for s in checkpoint[\"agent1_reassessment\"].get(\"trace\") or []\n                                                   if isinstance(s, dict) and s.get(\"node\") == \"R1\"), None),\n                **({\"agent1_leading_alternative\": (agent1_leading_alternative(checkpoint[\"agent1_reassessment\"])\n",
+     "                \"agent1_result\": checkpoint[\"agent1_reassessment\"].get(\"result\"),\n                **({\"agent1_leading_alternative\": (agent1_leading_alternative(checkpoint[\"agent1_reassessment\"])\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "file": "agents/run_agent1.py",
+   "change": "PY-169 follow-up: keep an accepted attempt record (source = code rule) for a code-answered R2",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "            reply, fails = code_reply, []\n            attempts.append({\"attempt\": 0, \"ok\": True, \"failures\": [], \"raw\": None,\n                             \"source\": code_reply[\"decided_by\"]})\n",
+     "            reply, fails = code_reply, []\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-174-S: integrated research journey and preserved source-time interfaces",
+   "approved_by": "Xiaodong: integrate Part 1; Part 2 optional research candidate, production defaults unchanged",
+   "base_ref": "8338313ff47db49dc8148f15813c105be283c314",
+   "pairs": [
+    [
+     "    envelope[\"agent4\"] = checkpoint[\"agent4\"]\n\n\ndef run_longitudinal_case(case: dict, client=None, config=None, *, agent_runners=None, research_waiting_end=None,\n                          research_journey=None, research_sink=None) -> dict:\n    \"\"\"Run T0 and only those reassessment checkpoints triggered by new results.\"\"\"\n    config = config or pipeline_config()\n    waiting_replay = None\n    if research_waiting_end is not None:\n        from evaluation.review.decision_support import SyntheticWaitingReplay\n        waiting_replay = SyntheticWaitingReplay(case, research_waiting_end, client, config)\n    journey = None\n    if research_journey is not None:\n        if research_waiting_end is not None:\n            raise ValueError(\"research_waiting_modes_are_mutually_exclusive\")\n        from pipeline.research_journey import ResearchJourney\n        journey = ResearchJourney(case, research_journey, config)\n        waiting_replay = journey\n    runners = agent_runners or {}\n    case_id = case.get(\"case_id\")\n    if not case_id:\n",
+     "    envelope[\"agent4\"] = checkpoint[\"agent4\"]\n\n\ndef run_longitudinal_case(case: dict, client=None, config=None, *, agent_runners=None) -> dict:\n    \"\"\"Run T0 and only those reassessment checkpoints triggered by new results.\"\"\"\n    config = config or pipeline_config()\n    runners = agent_runners or {}\n    case_id = case.get(\"case_id\")\n    if not case_id:\n"
+    ],
+    [
+     "        }\n\n    envelope = integrated_case_skeleton(case_id)\n    if waiting_replay is not None:\n        envelope[\"research_waiting_replay\"] = waiting_replay.state\n    envelope[\"stay_id\"] = case.get(\"stay_id\")\n    envelope[\"status\"] = \"running\"\n    envelope[\"evaluation_only\"] = _evaluation_only(case)\n",
+     "        }\n\n    envelope = integrated_case_skeleton(case_id)\n    envelope[\"stay_id\"] = case.get(\"stay_id\")\n    envelope[\"status\"] = \"running\"\n    envelope[\"evaluation_only\"] = _evaluation_only(case)\n"
+    ],
+    [
+     "    previous_agent1 = envelope[\"agent1_t0\"]\n    previous_decision_time = \"T0\"\n    latest_replay_disposition = None\n    primary_result = None\n\n    for planned in checkpoint_plan[\"checkpoints\"]:\n        if waiting_replay is not None and not waiting_replay.within_window(planned):\n            break\n        checkpoint = copy.deepcopy(planned)\n        if (checkpoint[\"checkpoint_id\"] == \"Cfinal\" and envelope[\"final_simulated_disposition\"] is not None\n                and not (journey is not None and journey.has_addendum(checkpoint_plan))):\n            checkpoint[\"checkpoint_status\"] = \"skipped\"\n            checkpoint[\"skip_reason\"] = \"simulated_disposition_already_resolved\"\n        if checkpoint[\"checkpoint_status\"] == \"skipped\":\n",
+     "    previous_agent1 = envelope[\"agent1_t0\"]\n    previous_decision_time = \"T0\"\n    latest_replay_disposition = None\n\n    for planned in checkpoint_plan[\"checkpoints\"]:\n        checkpoint = copy.deepcopy(planned)\n        if checkpoint[\"checkpoint_id\"] == \"Cfinal\" and envelope[\"final_simulated_disposition\"] is not None:\n            checkpoint[\"checkpoint_status\"] = \"skipped\"\n            checkpoint[\"skip_reason\"] = \"simulated_disposition_already_resolved\"\n        if checkpoint[\"checkpoint_status\"] == \"skipped\":\n"
+    ],
+    [
+     "\n        checkpoint_id = checkpoint[\"checkpoint_id\"]\n        cutoff = checkpoint[\"cutoff_time\"]\n        if checkpoint_id == \"Cfinal\" and journey is not None:\n            envelope[\"latest_replay_disposition\"] = latest_replay_disposition\n            primary_result = _finish_longitudinal(copy.deepcopy(envelope), config, ward_watch, waiting_replay)\n            if research_sink is not None:\n                research_sink({\"primary_trajectory\": copy.deepcopy(primary_result)})\n        state = assemble_checkpoint_state(\n            case.get(\"longitudinal_events\") or {},\n            envelope[\"workup_state\"],\n",
+     "\n        checkpoint_id = checkpoint[\"checkpoint_id\"]\n        cutoff = checkpoint[\"cutoff_time\"]\n        state = assemble_checkpoint_state(\n            case.get(\"longitudinal_events\") or {},\n            envelope[\"workup_state\"],\n"
+    ],
+    [
+     "        if checkpoint[\"observed_treatment\"].get(\"status\") != \"valid\":\n            checkpoint[\"stop_reason\"] = \"invalid observed treatment state\"\n            envelope[\"checkpoints\"].append(checkpoint)\n            if primary_result is not None:\n                return journey.finish_addendum(primary_result, checkpoint)\n            return _stop(envelope, \"invalid\", checkpoint_id, checkpoint[\"stop_reason\"])\n        checkpoint[\"reconciliation\"] = reconcile_treatment(\n            checkpoint[\"agent3\"], checkpoint[\"observed_treatment\"]\n",
+     "        if checkpoint[\"observed_treatment\"].get(\"status\") != \"valid\":\n            checkpoint[\"stop_reason\"] = \"invalid observed treatment state\"\n            envelope[\"checkpoints\"].append(checkpoint)\n            return _stop(envelope, \"invalid\", checkpoint_id, checkpoint[\"stop_reason\"])\n        checkpoint[\"reconciliation\"] = reconcile_treatment(\n            checkpoint[\"agent3\"], checkpoint[\"observed_treatment\"]\n"
+    ],
+    [
+     "        checkpoint[\"stop_reason\"] = None\n        envelope[\"checkpoints\"].append(checkpoint)\n        _set_legacy_aliases(envelope, checkpoint, agent4_payload)\n        if journey is not None:\n            journey.annotate(checkpoint)\n            if primary_result is not None:\n                return journey.finish_addendum(primary_result, checkpoint)\n\n        previous_agent1 = checkpoint[\"agent1_reassessment\"]\n        previous_decision_time = checkpoint_id\n",
+     "        checkpoint[\"stop_reason\"] = None\n        envelope[\"checkpoints\"].append(checkpoint)\n        _set_legacy_aliases(envelope, checkpoint, agent4_payload)\n\n        previous_agent1 = checkpoint[\"agent1_reassessment\"]\n        previous_decision_time = checkpoint_id\n"
+    ],
+    [
+     "                break\n            checkpoint[\"ward_watch_note\"] = \"T0 ward kept; this checkpoint's A4 answer does not change it\"\n            continue\n        if waiting_replay is not None and waiting_replay.keep_waiting(checkpoint):\n            continue\n        if result.get(\"status\") == \"decision\":\n            latest_replay_disposition = result.get(\"disposition\")\n            if envelope[\"final_simulated_disposition\"] is None:\n",
+     "                break\n            checkpoint[\"ward_watch_note\"] = \"T0 ward kept; this checkpoint's A4 answer does not change it\"\n            continue\n        if result.get(\"status\") == \"decision\":\n            latest_replay_disposition = result.get(\"disposition\")\n            if envelope[\"final_simulated_disposition\"] is None:\n"
+    ],
+    [
+     "                envelope[\"disposition_checkpoint\"] = checkpoint_id\n            if config.replay_mode in (\"prospective\", \"until_decision\"):\n                checkpoint[\"stop_reason\"] = \"first valid final disposition\"\n                if journey is not None and checkpoint_id == \"C6\" and journey.has_addendum(checkpoint_plan):\n                    continue\n                break\n        elif result.get(\"status\") == \"abstain\" and config.replay_mode == \"prospective\":\n            # until_decision: a clinician-assist request is recorded and the pathway goes on to the\n",
+     "                envelope[\"disposition_checkpoint\"] = checkpoint_id\n            if config.replay_mode in (\"prospective\", \"until_decision\"):\n                checkpoint[\"stop_reason\"] = \"first valid final disposition\"\n                break\n        elif result.get(\"status\") == \"abstain\" and config.replay_mode == \"prospective\":\n            # until_decision: a clinician-assist request is recorded and the pathway goes on to the\n"
+    ],
+    [
+     "            break\n\n    envelope[\"latest_replay_disposition\"] = latest_replay_disposition\n    if primary_result is not None:\n        return journey.finish_addendum(primary_result, envelope[\"checkpoints\"][-1])\n    return _finish_longitudinal(envelope, config, ward_watch, waiting_replay)\n\n\ndef _finish_longitudinal(envelope, config, ward_watch, waiting_replay):\n    if waiting_replay is not None and waiting_replay.unresolved_at_end(envelope):\n        return _stop(envelope, \"observation_window_ended\", waiting_replay.state[\"last_assessed_checkpoint\"],\n                     \"research window ended with unresolved waiting observation\")\n    if ward_watch:\n        esc = envelope[\"ward_watch\"][\"escalated_to_icu_at\"]\n        return _stop(envelope, \"complete\", esc or \"agent4_t0\",\n",
+     "            break\n\n    envelope[\"latest_replay_disposition\"] = latest_replay_disposition\n    if ward_watch:\n        esc = envelope[\"ward_watch\"][\"escalated_to_icu_at\"]\n        return _stop(envelope, \"complete\", esc or \"agent4_t0\",\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "file": "pipeline/longitudinal_integration.py",
+   "change": "PY-174-S: integrated research journey and preserved source-time interfaces",
+   "approved_by": "Xiaodong: integrate Part 1; Part 2 optional research candidate, production defaults unchanged",
+   "base_ref": "8338313ff47db49dc8148f15813c105be283c314",
+   "pairs": [
+    [
+     "        result_time = item.get(\"result_available_time\")\n        original_provenance = copy.deepcopy(item.get(\"provenance\") or provenance(\"unavailable\"))\n\n        # Result annotations share the result's availability; they are not early patient facts.\n        if (item.get(\"result_status\") != \"resulted\"\n                or not time_at_or_before(result_time, cutoff_time)\n                or (order_time is not None and not time_at_or_before(order_time, cutoff_time))):\n            for key in (\"abnormal_flag\", \"reference_range\", \"comment\"):\n                if key in item:\n                    item[key] = None\n\n        # A future result alone does not establish an order at this cutoff.\n        no_visible_occurrence = (\n            item.get(\"actual_order_status\") in {\"ordered\", \"collected\", \"pending\", \"resulted\"}\n            and not time_at_or_before(order_time, cutoff_time)\n            and not time_at_or_before(sample_time, cutoff_time)\n            and not (item.get(\"result_status\") == \"resulted\"\n                     and time_at_or_before(result_time, cutoff_time))\n        )\n        if (order_time is not None and not time_at_or_before(order_time, cutoff_time)) or no_visible_occurrence:\n            item.update({\n                \"actual_order_status\": \"unavailable\",\n                \"order_time\": None,\n",
+     "        result_time = item.get(\"result_available_time\")\n        original_provenance = copy.deepcopy(item.get(\"provenance\") or provenance(\"unavailable\"))\n\n        if order_time is not None and not time_at_or_before(order_time, cutoff_time):\n            item.update({\n                \"actual_order_status\": \"unavailable\",\n                \"order_time\": None,\n"
+    ],
+    [
+     "                \"result_available_time\": None,\n                \"value\": None,\n                \"result_summary\": None,\n                \"provenance\": provenance(\n                    \"unavailable\", note=\"no observed order, sample or available result by this checkpoint\"\n                    if no_visible_occurrence else \"workup order was not visible at this checkpoint\"\n                ),\n            })\n            excluded += 1\n            continue\n",
+     "                \"result_available_time\": None,\n                \"value\": None,\n                \"result_summary\": None,\n                \"provenance\": provenance(\"unavailable\", note=\"workup order was not visible at this checkpoint\"),\n            })\n            excluded += 1\n            continue\n"
+    ],
+    [
+     "    other_entries = source.get(\"other_medications\") or []\n    other = []\n    for entry in other_entries:\n        if event_visible_at(entry, \"event_time\", as_of_time):\n            item = copy.deepcopy(entry)\n            item[\"provenance\"] = _temporal_provenance(item, \"event_time\", as_of_time)\n            other.append(item)\n",
+     "    other_entries = source.get(\"other_medications\") or []\n    other = []\n    for entry in other_entries:\n        if time_at_or_before(entry.get(\"event_time\"), as_of_time):\n            item = copy.deepcopy(entry)\n            item[\"provenance\"] = _temporal_provenance(item, \"event_time\", as_of_time)\n            other.append(item)\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-181-S: output-only checkpoint-boundary research context persistence; no routing change",
+   "approved_by": "Xiaodong: offline engineering repair before report update; clinical rules unchanged",
+   "pairs": [
+    [
+     "    for planned in checkpoint_plan[\"checkpoints\"]:\n        if journey is not None and research_sink is not None:\n            # Preserve completed research context before the next stage can fail.\n            research_sink({\"partial_trajectory\": copy.deepcopy(envelope)})\n",
+     "    for planned in checkpoint_plan[\"checkpoints\"]:\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "file": "agents/run_agent3.py",
+   "change": "PY-173: TX1 within 1 h in code when Agent 1 reports shock concern and R1 = yes (Sheldon review item B)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "    a1 = inp.get(\"agent1_result\") or {}\n    infection = inp.get(\"agent1_infection_evidence\")\n    shock = a1.get(\"shock_concern\") not in (False, None, \"no\")\n    if shock and infection == \"yes\":\n        # PY-173 (Sheldon's review item B): shock concern with evidence to suspect infection is at least\n        # possible septic shock, for which the TX1 rule and stmt_016 give antimicrobials within 1 h.\n        sid = \"stmt_016\"\n        return {\n            \"answer\": \"within_1h\",\n            \"supporting_evidence\": [{\n                \"patient_finding\": \"Agent 1 shock concern (R4) with evidence to suspect infection (R1 = yes)\",\n                \"statement_id\": sid, \"quote_ref\": sid, \"quote\": STMTS[sid][\"statement\"],\n                \"implication\": \"Possible septic shock: antimicrobials within 1 h (code rule).\",\n                \"quote_source\": \"deterministic_statement_lookup\"}],\n            \"opposing_evidence\": [],\n            \"missing_information\": [],\n            \"decided_by\": \"code_shock_with_infection_evidence\",\n        }\n    if a1.get(\"tier\") != \"possible_sepsis\" or shock:\n        return None\n",
+     "    a1 = inp.get(\"agent1_result\") or {}\n    if a1.get(\"tier\") != \"possible_sepsis\" or a1.get(\"shock_concern\") not in (False, None, \"no\"):\n        return None\n"
+    ],
+    [
+     "        return None\n    if infection == \"yes\":\n",
+     "        return None\n    infection = inp.get(\"agent1_infection_evidence\")\n    if infection == \"yes\":\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent2.py",
+   "change": "PY-175: W1 indeterminate in code when tier unlikely and R1 indeterminate (ISSUES A2-1)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\ndef w1_code_decision(node_id: str, case: dict):\n    \"\"\"PY-175 (ISSUES A2-1): Agent 1 tier unlikely but R1 (evidence to suspect infection) indeterminate ->\n    W1 blood cultures is indeterminate (left to the clinician), not \"not indicated\". No model call.\"\"\"\n    if node_id != \"W1\":\n        return None\n    ctx = case.get(\"agent1_context\") or {}\n    if ctx.get(\"tier\") != \"unlikely_sepsis\" or case.get(\"agent1_infection_evidence\") != \"indeterminate\":\n        return None\n    return {\"answer\": \"indeterminate\", \"supporting_evidence\": [], \"opposing_evidence\": [],\n            \"missing_information\": [\"Agent 1 could not decide whether infection is suspected (R1 indeterminate); \"\n                                    \"the clinician decides on blood cultures.\"],\n            \"confidence_pct\": None, \"decided_by\": \"code_unlikely_tier_r1_indeterminate\"}\n\n\ndef run_case(\n",
+     "\ndef run_case(\n"
+    ],
+    [
+     "            max_attempts = 0\n        code_reply = None if missing_evidence else w1_code_decision(node_id, case)\n        if code_reply is not None:\n            reply = code_reply\n            max_attempts = 0\n            attempts.append({\"attempt\": 0, \"ok\": True, \"failures\": [], \"raw\": None,\n                             \"source\": code_reply[\"decided_by\"]})\n\n",
+     "            max_attempts = 0\n\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-175: pass Agent 1 T0 R1 answer to Agent 2 (ISSUES A2-1)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "        \"agent1_context\": a1_context,\n        \"agent1_infection_evidence\": next((s.get(\"answer\") for s in envelope[\"agent1_t0\"].get(\"trace\") or []\n                                           if isinstance(s, dict) and s.get(\"node\") == \"R1\"), None),\n    }\n",
+     "        \"agent1_context\": a1_context,\n    }\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent1.py",
+   "change": "PY-176: checkpoint R1 - a pending culture is not a reason for indeterminate (ISSUES A1-4)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "        )\n        if node.get(\"id\") == \"R1\":\n            # PY-176 (ISSUES A1-4): pending cultures are not a reason for indeterminate.\n            question += (\n                \" Judge suspected infection from the presentation, laboratory results and imaging \"\n                \"available by the checkpoint. A culture that has not resulted is not a reason to \"\n                \"answer `indeterminate`.\"\n            )\n        if node.get(\"id\") == \"R2\":\n",
+     "        )\n        if node.get(\"id\") == \"R2\":\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent1.py",
+   "change": "PY-177: checkpoint R2 judges the worst value since arrival incl. triage vitals (ISSUES A1-2)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "                \"components and bedside findings cannot settle the question, not because cultures, \"\n                \"imaging or prior values are absent. \"\n                \"Judge each organ system by its worst value since arrival, including the triage vital \"\n                \"signs in `presentation_context.triage_vitals` (SOFA-2 counts the worst points within \"\n                \"24 h); improvement since triage does not remove organ dysfunction already shown.\"\n            )\n",
+     "                \"components and bedside findings cannot settle the question, not because cultures, \"\n                \"imaging or prior values are absent.\"\n            )\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-177: pass triage vitals to the checkpoint presentation_context (ISSUES A1-2)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "                    **{key: copy.deepcopy(envelope[\"t0_state\"][key])\n                       for key in (\"age\", \"sex\", \"chief_complaint\", \"triage_vitals\", \"comorbidities\",\n                                   \"prior_history\")  # triage_vitals: PY-177\n                       if key in envelope[\"t0_state\"]},\n",
+     "                    **{key: copy.deepcopy(envelope[\"t0_state\"][key])\n                       for key in (\"age\", \"sex\", \"chief_complaint\", \"comorbidities\", \"prior_history\")\n                       if key in envelope[\"t0_state\"]},\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-180: cache the first pass when k >= 2 so every consistency repeat reads the prompt cache",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "import argparse\nimport contextlib\nimport copy\n",
+     "import argparse\nimport copy\n"
+    ],
+    [
+     "from common import paths\nfrom common import provider_compat\nfrom common.provider_compat import create_client, load_environment\n",
+     "from common import paths\nfrom common.provider_compat import create_client, load_environment\n"
+    ],
+    [
+     "        started_case = time.time()\n        # PY-180: with k >= 2 repeats, the first pass writes the prompt cache so every repeat reads it\n        # (before, the first repeat wrote it and only the later repeats read it).\n        caching = (provider_compat.cached_prompts() if (args.consistency_k or 0) >= 2\n                   else contextlib.nullcontext())\n        with caching:\n            envelope = run_longitudinal_case(case, client=client, config=config)\n        pathway_seconds = round(time.time() - started_case, 3)\n",
+     "        started_case = time.time()\n        envelope = run_longitudinal_case(case, client=client, config=config)\n        pathway_seconds = round(time.time() - started_case, 3)\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent1.py",
+   "change": "PY-181: shared length rule for free-text fields (fewer output tokens)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\nfrom common import output_brevity\nfrom common import parallel\n",
+     "\nfrom common import parallel\n"
+    ],
+    [
+     "}\"\"\"\nSYSTEM += output_brevity.RULE  # PY-181\n\n",
+     "}\"\"\"\n\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent2.py",
+   "change": "PY-181: shared length rule for free-text fields (fewer output tokens)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\nfrom common import output_brevity\nfrom common import parallel\n",
+     "\nfrom common import parallel\n"
+    ],
+    [
+     "\"\"\".strip()\nSYSTEM += output_brevity.RULE  # PY-181\n\n",
+     "\"\"\".strip()\n\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent3.py",
+   "change": "PY-181: shared length rule for free-text fields (fewer output tokens)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\nfrom common import output_brevity\nfrom common import parallel\n",
+     "\nfrom common import parallel\n"
+    ],
+    [
+     "\"\"\".strip()\nSYSTEM += output_brevity.RULE  # PY-181\n\n",
+     "\"\"\".strip()\n\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent4_t0.py",
+   "change": "PY-181: shared length rule for free-text fields (fewer output tokens)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "import argparse\nfrom common import output_brevity\nfrom common import model_usage\n",
+     "import argparse\nfrom common import model_usage\n"
+    ],
+    [
+     "}\"\"\"\nSYSTEM += output_brevity.RULE  # PY-181\n\n",
+     "}\"\"\"\n\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent2.py",
+   "change": "PY-185: compact patient JSON in the prompt (no indentation)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "            ensure_ascii=False,\n            separators=(\",\", \":\"),  # PY-185: compact\n        )\n",
+     "            ensure_ascii=False,\n            indent=1\n        )\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent3.py",
+   "change": "PY-185: compact patient JSON in the prompt (no indentation)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "            ensure_ascii=False,\n            separators=(\",\", \":\"),  # PY-185: compact\n        )\n",
+     "            ensure_ascii=False,\n            indent=1,\n        )\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent1.py",
+   "change": "PY-186: patient JSON in the prompt without bookkeeping metadata (common/prompt_view.py)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "from common import output_brevity\nfrom common.prompt_view import prompt_view\nfrom common import parallel\n",
+     "from common import output_brevity\nfrom common import parallel\n"
+    ],
+    [
+     "            f\"{label}\\n{'=' * 60}\\n\"\n            f\"{json.dumps(prompt_view(patient_input(case)), ensure_ascii=False)}\\n\\n\"  # PY-186\n            f\"{screen_block}\"\n",
+     "            f\"{label}\\n{'=' * 60}\\n\"\n            f\"{json.dumps(patient_input(case), ensure_ascii=False)}\\n\\n\"\n            f\"{screen_block}\"\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent2.py",
+   "change": "PY-186: patient JSON in the prompt without bookkeeping metadata (common/prompt_view.py)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "from common import output_brevity\nfrom common.prompt_view import prompt_view\nfrom common import parallel\n",
+     "from common import output_brevity\nfrom common import parallel\n"
+    ],
+    [
+     "        + json.dumps(\n            prompt_view(patient_input(case)),  # PY-186: no bookkeeping metadata\n            ensure_ascii=False,\n",
+     "        + json.dumps(\n            patient_input(case),\n            ensure_ascii=False,\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent3.py",
+   "change": "PY-186: patient JSON in the prompt without bookkeeping metadata (common/prompt_view.py)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "from common import output_brevity\nfrom common.prompt_view import prompt_view\nfrom common import parallel\n",
+     "from common import output_brevity\nfrom common import parallel\n"
+    ],
+    [
+     "        + json.dumps(\n            prompt_view(patient_input(case)),  # PY-186: no bookkeeping metadata\n            ensure_ascii=False,\n",
+     "        + json.dumps(\n            patient_input(case),\n            ensure_ascii=False,\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-186: remove the PY-180 first-pass prompt caching (it wrote every pathway prompt at 1.25x; only the final decisions are repeated since PY-184)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "import argparse\nimport copy\n",
+     "import argparse\nimport contextlib\nimport copy\n"
+    ],
+    [
+     "from common import paths\nfrom common.provider_compat import create_client, load_environment\n",
+     "from common import paths\nfrom common import provider_compat\nfrom common.provider_compat import create_client, load_environment\n"
+    ],
+    [
+     "        started_case = time.time()\n        envelope = run_longitudinal_case(case, client=client, config=config)\n        pathway_seconds = round(time.time() - started_case, 3)\n",
+     "        started_case = time.time()\n        # PY-180: with k >= 2 repeats, the first pass writes the prompt cache so every repeat reads it\n        # (before, the first repeat wrote it and only the later repeats read it).\n        caching = (provider_compat.cached_prompts() if (args.consistency_k or 0) >= 2\n                   else contextlib.nullcontext())\n        with caching:\n            envelope = run_longitudinal_case(case, client=client, config=config)\n        pathway_seconds = round(time.time() - started_case, 3)\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent1.py",
+   "change": "PY-187: checkpoint R1 wording - pending culture is not by itself a reason for indeterminate; indeterminate stays allowed, never 'no' because a culture is pending",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "                \" Judge suspected infection from the presentation, laboratory results and imaging \"\n                \"available by the checkpoint; a culture that has not resulted is not by itself a reason \"\n                \"to answer `indeterminate`. If that information cannot settle the question, \"\n                \"`indeterminate` remains the right answer; do not answer `no` because a culture is pending.\"\n            )\n",
+     "                \" Judge suspected infection from the presentation, laboratory results and imaging \"\n                \"available by the checkpoint. A culture that has not resulted is not a reason to \"\n                \"answer `indeterminate`.\"\n            )\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "knowledge/graph/agent1_decision_graph.json",
+   "change": "PY-187: safety floor - organ dysfunction (R2 yes) with the alternative more likely gives possible (with shock: possible shock), not unlikely",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "     \"map\": {\n      \"R3a:alternative_more_likely\": \"T_POSSIBLE_SHOCK\",\n      \"R3a:alternative_also_likely\": \"T_POSSIBLE_SHOCK\",\n",
+     "     \"map\": {\n      \"R3a:alternative_more_likely\": \"T_UNLIKELY_SHOCK_OTHER\",\n      \"R3a:alternative_also_likely\": \"T_POSSIBLE_SHOCK\",\n"
+    ],
+    [
+     "     \"map\": {\n      \"R3a:alternative_more_likely\": \"T_POSSIBLE\",\n      \"R3a:alternative_also_likely\": \"T_POSSIBLE\",\n",
+     "     \"map\": {\n      \"R3a:alternative_more_likely\": \"T_UNLIKELY\",\n      \"R3a:alternative_also_likely\": \"T_POSSIBLE\",\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-188: CLI runs (observation_watch) keep reassessing observation patients at later checkpoints (to C6) until ward, ICU or discharge; pilots unchanged",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "    downstream_context: str = \"none\",\n    observation_watch: bool = False,\n):\n",
+     "    downstream_context: str = \"none\",\n):\n"
+    ],
+    [
+     "        downstream_context=downstream_context,\n        observation_watch=observation_watch,\n    )\n",
+     "        downstream_context=downstream_context,\n    )\n"
+    ],
+    [
+     "            latest_replay_disposition = result.get(\"disposition\")\n            watch = envelope.get(\"observation_watch\")\n            if (config.replay_mode == \"until_decision\" and result.get(\"disposition\") == \"observation\"\n                    and getattr(config, \"observation_watch\", False)\n                    and journey is None and waiting_replay is None):\n                # PY-188 (Yana, 2026-10-26): observation means continued monitoring, so the pathway keeps\n                # reassessing at the next checkpoints (to C6) until ward, ICU or discharge is decided.\n                if envelope[\"final_simulated_disposition\"] is None:\n                    envelope[\"final_simulated_disposition\"] = \"observation\"\n                    envelope[\"disposition_checkpoint\"] = checkpoint_id\n                    envelope[\"observation_watch\"] = {\"started_at\": checkpoint_id, \"changed_to\": None,\n                                                     \"changed_at\": None}\n                checkpoint[\"observation_watch_note\"] = \"observation: reassess at the next checkpoint\"\n                continue\n            if watch is not None and watch.get(\"changed_to\") is None:\n                watch.update(changed_to=result.get(\"disposition\"), changed_at=checkpoint_id)\n                envelope[\"final_simulated_disposition\"] = result.get(\"disposition\")\n                envelope[\"disposition_checkpoint\"] = checkpoint_id\n            if envelope[\"final_simulated_disposition\"] is None:\n",
+     "            latest_replay_disposition = result.get(\"disposition\")\n            if envelope[\"final_simulated_disposition\"] is None:\n"
+    ],
+    [
+     "        downstream_context=args.downstream_context,\n        observation_watch=True,   # PY-188: CLI runs reassess observation patients\n    )\n",
+     "        downstream_context=args.downstream_context,\n    )\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-191: optional risk-model safety floor on the Agent 1 tier at T0 and every checkpoint (pipeline/risk_floor.py; off unless RADAR_RISK_MODEL is set)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "from pipeline.checkpoint_replay import build_checkpoint_plan\nfrom pipeline import risk_floor\nfrom evaluation.evaluation_export import build_case_evaluation_export\n",
+     "from pipeline.checkpoint_replay import build_checkpoint_plan\nfrom evaluation.evaluation_export import build_case_evaluation_export\n"
+    ],
+    [
+     "    envelope[\"agent1_t0\"] = runners.get(\"A1\", run_agent1.run_case)(a1_t0_case, client, _args(config, \"T0\"))\n    risk_floor.apply(envelope[\"agent1_t0\"], case, 0.0)   # PY-191: no-op unless RADAR_RISK_MODEL is set\n    if envelope[\"agent1_t0\"].get(\"result\", {}).get(\"tier\") == \"abstained\":\n",
+     "    envelope[\"agent1_t0\"] = runners.get(\"A1\", run_agent1.run_case)(a1_t0_case, client, _args(config, \"T0\"))\n    if envelope[\"agent1_t0\"].get(\"result\", {}).get(\"tier\") == \"abstained\":\n"
+    ],
+    [
+     "        )\n        risk_floor.apply(checkpoint[\"agent1_reassessment\"], case, cutoff)   # PY-191\n        checkpoint[\"agent1_case\"] = a1_case   # kept so pipeline.consistency can repeat the same input\n",
+     "        )\n        checkpoint[\"agent1_case\"] = a1_case   # kept so pipeline.consistency can repeat the same input\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-192: CLI runs with k >= 2 write the main-pass A1/A4 prompts to the cache so the decision repeats read them",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "import argparse\nimport contextlib\nimport copy\n",
+     "import argparse\nimport copy\n"
+    ],
+    [
+     "from common import paths\nfrom common.provider_compat import cached_prompts, create_client, load_environment\n\n",
+     "from common import paths\nfrom common.provider_compat import create_client, load_environment\n\n"
+    ],
+    [
+     "    observation_watch: bool = False,\n    prompt_cache_decisions: bool = False,\n):\n",
+     "    observation_watch: bool = False,\n):\n"
+    ],
+    [
+     "        observation_watch=observation_watch,\n        prompt_cache_decisions=prompt_cache_decisions,\n    )\n",
+     "        observation_watch=observation_watch,\n    )\n"
+    ],
+    [
+     "    )\n\n\ndef _decision_cache(config):\n    \"\"\"PY-192: with k >= 2 repeats of the final A1 tier and A4 disposition (PY-184), the main-pass A1/A4\n    prompts are written to the prompt cache so every repeat reads them. Command-line runs only\n    (prompt_cache_decisions); the budgeted pilot runtimes reserve uncached request bodies.\"\"\"\n    if getattr(config, \"prompt_cache_decisions\", False) and (getattr(config, \"consistency_k\", 0) or 0) >= 2:\n        return cached_prompts()\n    return contextlib.nullcontext()\n\n",
+     "    )\n\n"
+    ],
+    [
+     "    }\n    with _decision_cache(config):\n        envelope[\"agent1_t0\"] = runners.get(\"A1\", run_agent1.run_case)(a1_t0_case, client, _args(config, \"T0\"))\n    risk_floor.apply(envelope[\"agent1_t0\"], case, 0.0)   # PY-191: no-op unless RADAR_RISK_MODEL is set\n",
+     "    }\n    envelope[\"agent1_t0\"] = runners.get(\"A1\", run_agent1.run_case)(a1_t0_case, client, _args(config, \"T0\"))\n    risk_floor.apply(envelope[\"agent1_t0\"], case, 0.0)   # PY-191: no-op unless RADAR_RISK_MODEL is set\n"
+    ],
+    [
+     "    envelope[\"agent4_t0_input\"] = run_agent4_t0.sanitize_t0_payload(t0_payload)\n    with _decision_cache(config):\n        envelope[\"agent4_t0\"] = runners.get(\"A4_T0\", run_agent4_t0.run_case)(t0_payload, client, _args(config))\n    t0_result = envelope[\"agent4_t0\"].get(\"result\") or {}\n",
+     "    envelope[\"agent4_t0_input\"] = run_agent4_t0.sanitize_t0_payload(t0_payload)\n    envelope[\"agent4_t0\"] = runners.get(\"A4_T0\", run_agent4_t0.run_case)(t0_payload, client, _args(config))\n    t0_result = envelope[\"agent4_t0\"].get(\"result\") or {}\n"
+    ],
+    [
+     "        }\n        with _decision_cache(config):\n            checkpoint[\"agent1_reassessment\"] = runners.get(\"A1\", run_agent1.run_case)(\n                a1_case, client, _args(config, \"checkpoint\")\n            )\n        risk_floor.apply(checkpoint[\"agent1_reassessment\"], case, cutoff)   # PY-191\n",
+     "        }\n        checkpoint[\"agent1_reassessment\"] = runners.get(\"A1\", run_agent1.run_case)(\n            a1_case, client, _args(config, \"checkpoint\")\n        )\n        risk_floor.apply(checkpoint[\"agent1_reassessment\"], case, cutoff)   # PY-191\n"
+    ],
+    [
+     "        checkpoint[\"agent4_input\"] = run_agent4.normalize_payload(agent4_payload)\n        with _decision_cache(config):\n            checkpoint[\"agent4\"] = runners.get(\"A4\", run_agent4.run_case)(agent4_payload, client, _args(config))\n        result = checkpoint[\"agent4\"].get(\"result\") or {}\n",
+     "        checkpoint[\"agent4_input\"] = run_agent4.normalize_payload(agent4_payload)\n        checkpoint[\"agent4\"] = runners.get(\"A4\", run_agent4.run_case)(agent4_payload, client, _args(config))\n        result = checkpoint[\"agent4\"].get(\"result\") or {}\n"
+    ],
+    [
+     "        observation_watch=True,   # PY-188: CLI runs reassess observation patients\n        prompt_cache_decisions=True,   # PY-192\n    )\n",
+     "        observation_watch=True,   # PY-188: CLI runs reassess observation patients\n    )\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-193: a ward decision at a checkpoint is watched like a T0 ward (later checkpoints can only escalate to ICU); CLI runs only",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "                envelope[\"disposition_checkpoint\"] = checkpoint_id\n            if (result.get(\"disposition\") == \"ward\" and envelope[\"disposition_checkpoint\"] == checkpoint_id\n                    and config.replay_mode == \"until_decision\" and getattr(config, \"observation_watch\", False)\n                    and journey is None and waiting_replay is None):\n                # PY-193 (Yana, 2026-10-26): a ward decision at a checkpoint is watched like a T0 ward\n                # (PY-157): later checkpoints can only escalate it to ICU.\n                ward_watch = True\n                envelope[\"ward_watch\"] = {\"t0_disposition\": None, \"ward_at\": checkpoint_id,\n                                          \"escalated_to_icu_at\": None}\n                checkpoint[\"ward_watch_note\"] = \"ward: later checkpoints can only escalate to ICU\"\n                continue\n            if config.replay_mode in (\"prospective\", \"until_decision\"):\n",
+     "                envelope[\"disposition_checkpoint\"] = checkpoint_id\n            if config.replay_mode in (\"prospective\", \"until_decision\"):\n"
+    ],
+    [
+     "        esc = envelope[\"ward_watch\"][\"escalated_to_icu_at\"]\n        at = envelope[\"ward_watch\"].get(\"ward_at\") or \"T0\"\n        return _stop(envelope, \"complete\", esc or (\"agent4_t0\" if at == \"T0\" else at),\n                     f\"{at} ward escalated to ICU at {esc}\" if esc else f\"{at} ward kept after watching all checkpoints\")\n    if envelope[\"final_simulated_disposition\"] is not None:\n",
+     "        esc = envelope[\"ward_watch\"][\"escalated_to_icu_at\"]\n        return _stop(envelope, \"complete\", esc or \"agent4_t0\",\n                     f\"T0 ward escalated to ICU at {esc}\" if esc else \"T0 ward kept after watching all checkpoints\")\n    if envelope[\"final_simulated_disposition\"] is not None:\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-194: a watched ward runs only the deterministic ICU check (no model calls); CLI runs only",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "from pipeline import risk_floor\nfrom agents.agent4_safety import evaluate_icu_triggers\nfrom evaluation.evaluation_export import build_case_evaluation_export\n",
+     "from pipeline import risk_floor\nfrom evaluation.evaluation_export import build_case_evaluation_export\n"
+    ],
+    [
+     "        checkpoint[\"patient_state\"] = state\n        if (ward_watch and getattr(config, \"observation_watch\", False)\n                and journey is None and waiting_replay is None):\n            # PY-194 (Yana, 2026-10-26, cost): while a ward decision is watched, only the deterministic\n            # ICU check (Agent 4 D1, Tier A triggers) runs; no model is called.\n            safety = evaluate_icu_triggers(run_agent4.normalize_payload({\n                \"case_id\": case_id, \"checkpoint_id\": checkpoint_id, \"information_cutoff\": cutoff,\n                \"patient_state\": copy.deepcopy(strip_inference_forbidden(state))}))\n            checkpoint[\"checkpoint_status\"] = \"processed_ward_watch_code_only\"\n            checkpoint[\"ward_watch_icu_check\"] = {\"icu\": bool(safety[\"icu\"]),\n                                                  \"triggers\": [t.get(\"id\") for t in safety[\"triggers\"]]}\n            envelope[\"checkpoints\"].append(checkpoint)\n            if safety[\"icu\"]:\n                envelope[\"final_simulated_disposition\"] = \"ICU\"\n                envelope[\"disposition_checkpoint\"] = checkpoint_id\n                envelope[\"ward_watch\"][\"escalated_to_icu_at\"] = checkpoint_id\n                checkpoint[\"stop_reason\"] = \"escalated from ward to ICU (deterministic ICU check)\"\n                break\n            continue\n        checkpoint_mocks = _mocks_for_checkpoint(mocks, checkpoint_id)\n",
+     "        checkpoint[\"patient_state\"] = state\n        checkpoint_mocks = _mocks_for_checkpoint(mocks, checkpoint_id)\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent1.py",
+   "change": "PY-195: MAP < 65 answers R4 yes in code (Sepsis-3 shock criteria, SSC MAP 65)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\ndef current_map(case, decision_time):\n    \"\"\"Latest mean arterial pressure visible at this decision time (triage at T0, else checkpoint vitals).\"\"\"\n    inp = case.get(\"input\") or {}\n    if decision_time == \"T0\":\n        tv = (inp.get(\"triage_vitals\") or {})\n        if isinstance(tv.get(\"map\"), (int, float)):\n            return float(tv[\"map\"])\n        sbp, dbp = tv.get(\"sbp\"), tv.get(\"dbp\")\n        return (sbp + 2 * dbp) / 3 if isinstance(sbp, (int, float)) and isinstance(dbp, (int, float)) else None\n    vit = ((inp.get(\"checkpoint_state\") or {}).get(\"vitals\") or {})\n    return float(vit[\"map\"]) if isinstance(vit.get(\"map\"), (int, float)) else None\n\n\ndef r4_code_decision(node, case, decision_time):\n    \"\"\"PY-195 (Yana, 2026-10-26): MAP < 65 mm Hg at the decision time answers R4 \"yes\" in code\n    (Sepsis-3 septic shock criteria and SSC MAP target 65; both in the node scope). Otherwise the\n    model answers R4 as before. R3 still weighs a non-infectious cause of the hypotension.\"\"\"\n    if node.get(\"id\") != \"R4\":\n        return None\n    m = current_map(case, decision_time)\n    if m is None or m >= 65:\n        return None\n    sid, sid2 = \"sepsis3::septic_shock_criteria\", \"stmt_013\"\n    return {\n        \"answer\": \"yes\",\n        \"supporting_evidence\": [\n            {\"patient_finding\": f\"MAP {m:.0f} mm Hg at {decision_time}\", \"statement_id\": sid,\n             \"quote\": STMTS[sid][\"statement\"], \"implication\": \"Hypotension below MAP 65: shock concern (code rule).\"},\n            {\"patient_finding\": f\"MAP {m:.0f} mm Hg\", \"statement_id\": sid2, \"quote\": STMTS[sid2][\"statement\"],\n             \"implication\": \"Below the SSC initial MAP target of 65 mm Hg.\"}],\n        \"opposing_evidence\": [],\n        \"missing_information\": [\"response to fluid resuscitation\", \"repeat lactate\"],\n        \"decided_by\": \"code_map_below_65\",\n    }\n\n\ndef run_case(case, client, args):\n",
+     "\ndef run_case(case, client, args):\n"
+    ],
+    [
+     "        reply, fails, attempts, tokens = None, [\"no_attempt\"], [], 0\n        code_reply, stats = (r2_code_decision(node, case, decision_time)\n                             or r4_code_decision(node, case, decision_time)), {}   # PY-195\n        if code_reply is not None:\n",
+     "        reply, fails, attempts, tokens = None, [\"no_attempt\"], [], 0\n        code_reply, stats = r2_code_decision(node, case, decision_time), {}\n        if code_reply is not None:\n"
+    ],
+    [
+     "        for attempt in range(2):                      # one repair retry, then abstain\n            if code_reply is not None:                # PY-169/195: R2/R4 answered in code, no model call\n                break\n",
+     "        for attempt in range(2):                      # one repair retry, then abstain\n            if code_reply is not None:                # PY-169: R2 answered in code, no model call\n                break\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-196: per-agent models (--agent-model AGENT=MODEL) through a routing client",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "from common import paths\nfrom common.provider_compat import ModelRouter, cached_prompts, create_client, load_environment\n\n",
+     "from common import paths\nfrom common.provider_compat import cached_prompts, create_client, load_environment\n\n"
+    ],
+    [
+     "    prompt_cache_decisions: bool = False,\n    agent_models: dict | None = None,\n):\n",
+     "    prompt_cache_decisions: bool = False,\n):\n"
+    ],
+    [
+     "        prompt_cache_decisions=prompt_cache_decisions,\n        agent_models=dict(agent_models or {}),\n    )\n",
+     "        prompt_cache_decisions=prompt_cache_decisions,\n    )\n"
+    ],
+    [
+     "\ndef _args(config, decision_time: str | None = None, agent: str | None = None):\n    values = {\n",
+     "\ndef _args(config, decision_time: str | None = None):\n    values = {\n"
+    ],
+    [
+     "        \"dry_run\": config.dry_run,\n        # PY-196: an agent may run on its own model (--agent-model A4=claude-sonnet-5-5)\n        \"model\": (getattr(config, \"agent_models\", None) or {}).get(agent, config.model),\n        \"temperature\": config.temperature,\n",
+     "        \"dry_run\": config.dry_run,\n        \"model\": config.model,\n        \"temperature\": config.temperature,\n"
+    ],
+    [
+     "    with _decision_cache(config):\n        envelope[\"agent1_t0\"] = runners.get(\"A1\", run_agent1.run_case)(a1_t0_case, client, _args(config, \"T0\", \"A1\"))\n    risk_floor.apply(envelope[\"agent1_t0\"], case, 0.0)   # PY-191: no-op unless RADAR_RISK_MODEL is set\n",
+     "    with _decision_cache(config):\n        envelope[\"agent1_t0\"] = runners.get(\"A1\", run_agent1.run_case)(a1_t0_case, client, _args(config, \"T0\"))\n    risk_floor.apply(envelope[\"agent1_t0\"], case, 0.0)   # PY-191: no-op unless RADAR_RISK_MODEL is set\n"
+    ],
+    [
+     "    }\n    envelope[\"agent2\"] = runners.get(\"A2\", run_agent2.run_case)(a2_case, client, _args(config, agent=\"A2\"))\n    envelope[\"agent2_case\"] = a2_case          # kept so the k-repeat consistency check can rerun A2 exactly\n",
+     "    }\n    envelope[\"agent2\"] = runners.get(\"A2\", run_agent2.run_case)(a2_case, client, _args(config))\n    envelope[\"agent2_case\"] = a2_case          # kept so the k-repeat consistency check can rerun A2 exactly\n"
+    ],
+    [
+     "    with _decision_cache(config):\n        envelope[\"agent4_t0\"] = runners.get(\"A4_T0\", run_agent4_t0.run_case)(t0_payload, client, _args(config, agent=\"A4_T0\"))\n    t0_result = envelope[\"agent4_t0\"].get(\"result\") or {}\n",
+     "    with _decision_cache(config):\n        envelope[\"agent4_t0\"] = runners.get(\"A4_T0\", run_agent4_t0.run_case)(t0_payload, client, _args(config))\n    t0_result = envelope[\"agent4_t0\"].get(\"result\") or {}\n"
+    ],
+    [
+     "            checkpoint[\"agent1_reassessment\"] = runners.get(\"A1\", run_agent1.run_case)(\n                a1_case, client, _args(config, \"checkpoint\", \"A1\")\n            )\n",
+     "            checkpoint[\"agent1_reassessment\"] = runners.get(\"A1\", run_agent1.run_case)(\n                a1_case, client, _args(config, \"checkpoint\")\n            )\n"
+    ],
+    [
+     "        }\n        checkpoint[\"agent3\"] = runners.get(\"A3\", run_agent3.run_case)(a3_case, client, _args(config, agent=\"A3\"))\n        checkpoint[\"agent3_case\"] = a3_case    # kept so the k-repeat consistency check can rerun A3 exactly\n",
+     "        }\n        checkpoint[\"agent3\"] = runners.get(\"A3\", run_agent3.run_case)(a3_case, client, _args(config))\n        checkpoint[\"agent3_case\"] = a3_case    # kept so the k-repeat consistency check can rerun A3 exactly\n"
+    ],
+    [
+     "        with _decision_cache(config):\n            checkpoint[\"agent4\"] = runners.get(\"A4\", run_agent4.run_case)(agent4_payload, client, _args(config, agent=\"A4\"))\n        result = checkpoint[\"agent4\"].get(\"result\") or {}\n",
+     "        with _decision_cache(config):\n            checkpoint[\"agent4\"] = runners.get(\"A4\", run_agent4.run_case)(agent4_payload, client, _args(config))\n        result = checkpoint[\"agent4\"].get(\"result\") or {}\n"
+    ],
+    [
+     "    parser.add_argument(\"--model\", default=os.environ.get(\"RADAR_MODEL\", \"claude-sonnet-5-5\"))\n    parser.add_argument(\"--agent-model\", action=\"append\", default=[], metavar=\"AGENT=MODEL\",\n                        help=\"PY-196: run one agent on another model (A1, A2, A3, A4_T0, A4); repeatable\")\n    parser.add_argument(\"--provider\", choices=(\"auto\", \"openai\", \"anthropic\"),\n",
+     "    parser.add_argument(\"--model\", default=os.environ.get(\"RADAR_MODEL\", \"claude-sonnet-5-5\"))\n    parser.add_argument(\"--provider\", choices=(\"auto\", \"openai\", \"anthropic\"),\n"
+    ],
+    [
+     "        prompt_cache_decisions=True,   # PY-192\n        agent_models=dict(item.split(\"=\", 1) for item in args.agent_model),\n    )\n",
+     "        prompt_cache_decisions=True,   # PY-192\n    )\n"
+    ],
+    [
+     "        client = create_client(args.model, provider=args.provider, base_url=args.base_url)\n        others = sorted(set(config.agent_models.values()) - {args.model})\n        if others:   # PY-196: one adapter per model behind a router\n            client = ModelRouter({args.model: client, **{m: create_client(m, provider=args.provider,\n                                 base_url=args.base_url) for m in others}}, args.model)\n\n",
+     "        client = create_client(args.model, provider=args.provider, base_url=args.base_url)\n\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "common/guideline_library.py",
+   "change": "PY-199: SCCM corticosteroids 2024 recommendations in the statement library (scope for A3 TX8)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "NICE_NG253 = paths.PARSED / \"nice_ng253_recommendations.json\"\nGRADE = {key: paths.PARSED / f\"{key}_recommendations.json\" for key in (\"ats_cap2019\", \"ats_cap2026\", \"sccm_steroids2024\")}\n",
+     "NICE_NG253 = paths.PARSED / \"nice_ng253_recommendations.json\"\nGRADE = {key: paths.PARSED / f\"{key}_recommendations.json\" for key in (\"ats_cap2019\", \"ats_cap2026\")}\n"
+    ],
+    [
+     "def grade_statements() -> dict:\n    \"\"\"GRADE-format guidelines (ATS/IDSA CAP 2019, ATS CAP 2026, SCCM corticosteroids 2024): strength, direction,\n    certainty.\"\"\"\n",
+     "def grade_statements() -> dict:\n    \"\"\"GRADE-format guidelines (ATS/IDSA CAP 2019, ATS CAP 2026): strength, direction, certainty.\"\"\"\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "knowledge/graph/agent2_decision_graph.json",
+   "change": "PY-199: A2 adds W5 sepsis blood test panel, W3a urinalysis, W3b chest radiography; W3 becomes other source imaging/sampling",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "  \"agent\": \"agent2_workup\",\n  \"version\": \"0.2\",\n",
+     "  \"agent\": \"agent2_workup\",\n  \"version\": \"0.1\",\n"
+    ],
+    [
+     "    \"Agent 2 uses a sequential accumulation graph rather than a mutually exclusive branching classification graph.\",\n    \"All seven workup nodes are evaluated for every patient unless the system abstains because of repeated validation failure.\",\n",
+     "    \"Agent 2 uses a sequential accumulation graph rather than a mutually exclusive branching classification graph.\",\n    \"All four workup nodes are evaluated for every patient unless the system abstains because of repeated validation failure.\",\n"
+    ],
+    [
+     "    \"serum_lactate\",\n    \"sepsis_lab_panel\",\n    \"urinalysis\",\n    \"chest_xray\",\n",
+     "    \"serum_lactate\",\n"
+    ],
+    [
+     "      \"transitions\": {\n        \"recommend\": \"W5\",\n        \"already_addressed\": \"W5\",\n        \"not_indicated\": \"W5\",\n        \"indeterminate\": \"W5\"\n",
+     "      \"transitions\": {\n        \"recommend\": \"W3\",\n        \"already_addressed\": \"W3\",\n        \"not_indicated\": \"W3\",\n        \"indeterminate\": \"W3\"\n"
+    ],
+    [
+     "\n    \"W5\": {\n      \"title\": \"Sepsis blood test panel\",\n\n      \"question\": \"Based only on information available at T0 and the current investigation status, should the sepsis blood test panel be addressed as part of the sepsis diagnostic workup: venous blood gas including glucose and lactate, full blood count, C-reactive protein, urea and electrolytes, creatinine, liver function tests and a clotting screen?\",\n\n      \"item\": \"sepsis_lab_panel\",\n\n      \"components\": [\n        \"venous_blood_gas_with_glucose_and_lactate\",\n        \"full_blood_count\",\n        \"c_reactive_protein\",\n        \"urea_and_electrolytes\",\n        \"creatinine\",\n        \"liver_function_tests\",\n        \"clotting_screen\"\n      ],\n\n      \"allowed_answers\": [\n        \"recommend\",\n        \"already_addressed\",\n        \"not_indicated\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"recommend\": \"W3a\",\n        \"already_addressed\": \"W3a\",\n        \"not_indicated\": \"W3a\",\n        \"indeterminate\": \"W3a\"\n      },\n\n      \"scope\": [\n        \"nice_ng253_1_8_2\",\n        \"nice_ng253_1_8_16\",\n        \"nice_ng253_1_8_22\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); scope from parsed guideline statements, clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"nice_ng253_1_8_2\": [\n          \"NICE NG253 suspected sepsis\",\n          \"For people aged 16 or over who are at high risk of severe illness or death from sepsis: • arrange for a clinician with core competencies in \"\n        ],\n        \"nice_ng253_1_8_16\": [\n          \"NICE NG253 suspected sepsis\",\n          \"For people aged 16 or over with a medium risk of severe illness or death from sepsis: • carry out a venous blood test, including for: － bloo\"\n        ],\n        \"nice_ng253_1_8_22\": [\n          \"NICE NG253 suspected sepsis\",\n          \"For people aged 16 or over at low risk of severe illness or death from sepsis: • arrange for registered health practitioner review within 1 \"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"immediate\"\n        },\n\n        \"already_addressed\": {\n          \"recommended\": false,\n          \"already_addressed\": true,\n          \"priority\": null\n        },\n\n        \"not_indicated\": {\n          \"recommended\": false,\n          \"already_addressed\": false,\n          \"priority\": null\n        },\n\n        \"indeterminate\": {\n          \"recommended\": null,\n          \"already_addressed\": null,\n          \"priority\": null\n        }\n      },\n\n      \"rules\": [\n        \"Use only information available at T0.\",\n        \"This node decides whether the panel as a whole should be addressed; it does not choose individual tests.\",\n        \"Blood cultures and blood lactate are decided in W1 and W2; do not repeat those decisions here.\",\n        \"Return recommend when the T0 presentation supports blood tests for suspected sepsis and the panel is not already addressed.\",\n        \"Return already_addressed when the panel is already ordered or collected before or at T0.\",\n        \"Return not_indicated only when the available T0 information does not support blood tests for suspected sepsis.\",\n        \"Do not use a laboratory result that becomes available after T0.\",\n        \"If the need for the panel cannot be determined, return indeterminate.\"\n      ]\n    },\n\n    \"W3a\": {\n      \"title\": \"Urinalysis\",\n\n      \"question\": \"Based only on information available at T0 and the current investigation status, should urinalysis be addressed to identify the source of infection?\",\n\n      \"item\": \"urinalysis\",\n\n      \"allowed_answers\": [\n        \"recommend\",\n        \"already_addressed\",\n        \"not_indicated\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"recommend\": \"W3b\",\n        \"already_addressed\": \"W3b\",\n        \"not_indicated\": \"W3b\",\n        \"indeterminate\": \"W3b\"\n      },\n\n      \"scope\": [\n        \"nice_ng253_1_11_2\",\n        \"nice_ng253_1_11_1\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); scope from parsed guideline statements, clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"nice_ng253_1_11_2\": [\n          \"NICE NG253 suspected sepsis\",\n          \"Consider urine analysis and chest X‑ray to identify the source of infection in all people with suspected sepsis. [2016]\"\n        ],\n        \"nice_ng253_1_11_1\": [\n          \"NICE NG253 suspected sepsis\",\n          \"Tailor investigations of the sources of infection to the person's clinical history and to findings from examination. [2016]\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"this_visit\"\n        },\n\n        \"already_addressed\": {\n          \"recommended\": false,\n          \"already_addressed\": true,\n          \"priority\": null\n        },\n\n        \"not_indicated\": {\n          \"recommended\": false,\n          \"already_addressed\": false,\n          \"priority\": null\n        },\n\n        \"indeterminate\": {\n          \"recommended\": null,\n          \"already_addressed\": null,\n          \"priority\": null\n        }\n      },\n\n      \"rules\": [\n        \"Use only information available at T0.\",\n        \"Return recommend when infection is suspected and urinalysis is not already addressed.\",\n        \"Return already_addressed when urinalysis is already ordered or collected before or at T0.\",\n        \"Return not_indicated only when the available T0 information does not support looking for a source of infection.\",\n        \"Do not use a urinalysis result that becomes available after T0.\",\n        \"If the need cannot be determined, return indeterminate.\"\n      ]\n    },\n\n    \"W3b\": {\n      \"title\": \"Chest radiography\",\n\n      \"question\": \"Based only on information available at T0 and the current investigation status, should chest radiography (or lung ultrasound where appropriate) be addressed to identify the source of infection?\",\n\n      \"item\": \"chest_xray\",\n\n      \"allowed_answers\": [\n        \"recommend\",\n        \"already_addressed\",\n        \"not_indicated\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"recommend\": \"W3\",\n        \"already_addressed\": \"W3\",\n        \"not_indicated\": \"W3\",\n        \"indeterminate\": \"W3\"\n      },\n\n      \"scope\": [\n        \"nice_ng253_1_11_2\",\n        \"nice_ng253_1_11_1\",\n        \"ats_cap2026::Question_1\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); scope from parsed guideline statements, clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"nice_ng253_1_11_2\": [\n          \"NICE NG253 suspected sepsis\",\n          \"Consider urine analysis and chest X‑ray to identify the source of infection in all people with suspected sepsis. [2016]\"\n        ],\n        \"nice_ng253_1_11_1\": [\n          \"NICE NG253 suspected sepsis\",\n          \"Tailor investigations of the sources of infection to the person's clinical history and to findings from examination. [2016]\"\n        ],\n        \"ats_cap2026::Question_1\": [\n          \"ATS CAP 2026, Question 1\",\n          \"For adults with suspected CAP, we suggest lung ultrasound is an acceptable diagnostic alternative to chest radiography in medical centers wh\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"this_visit\"\n        },\n\n        \"already_addressed\": {\n          \"recommended\": false,\n          \"already_addressed\": true,\n          \"priority\": null\n        },\n\n        \"not_indicated\": {\n          \"recommended\": false,\n          \"already_addressed\": false,\n          \"priority\": null\n        },\n\n        \"indeterminate\": {\n          \"recommended\": null,\n          \"already_addressed\": null,\n          \"priority\": null\n        }\n      },\n\n      \"rules\": [\n        \"Use only information available at T0.\",\n        \"Return recommend when infection is suspected and chest imaging is not already addressed.\",\n        \"Return already_addressed when chest radiography or lung ultrasound is already ordered or performed before or at T0.\",\n        \"Return not_indicated only when the available T0 information does not support looking for a source of infection.\",\n        \"Do not use an imaging result that becomes available after T0.\",\n        \"If the need cannot be determined, return indeterminate.\"\n      ]\n    },\n\n",
+     "\n"
+    ],
+    [
+     "    \"W3\": {\n      \"title\": \"Other source-directed imaging or sampling\",\n",
+     "    \"W3\": {\n      \"title\": \"Source-directed workup\",\n"
+    ],
+    [
+     "\n      \"question\": \"Based only on information available at T0, is additional source-directed imaging or sampling, other than urinalysis and chest radiography, needed to evaluate for a specific anatomical diagnosis or source of infection that may require emergent source control?\",\n",
+     "\n      \"question\": \"Based only on information available at T0, is additional source-directed imaging or sampling needed to evaluate for a specific anatomical diagnosis or source of infection that may require emergent source control?\",\n"
+    ],
+    [
+     "        \"Use only information available at T0.\",\n        \"Urinalysis and chest radiography are decided in W3a and W3b; do not repeat them here.\",\n",
+     "        \"Use only information available at T0.\",\n"
+    ],
+    [
+     "      \"status\": \"complete\",\n      \"description\": \"All seven Agent 2 workup categories have been evaluated. The final workup plan is assembled from the accumulated W1, W2, W5, W3a, W3b, W3 and W4 decisions.\"\n",
+     "      \"status\": \"complete\",\n      \"description\": \"All four Agent 2 workup categories have been evaluated. The final workup plan is assembled from the accumulated W1-W4 decisions.\"\n"
+    ],
+    [
+     "        \"priority\": \"immediate or this_visit\",\n        \"node\": \"W1, W2, W5, W3a, W3b, W3, or W4\",\n",
+     "        \"priority\": \"immediate or this_visit\",\n        \"node\": \"W1, W2, W3, or W4\",\n"
+    ],
+    [
+     "    \"already_addressed\": [\n      {\n        \"item\": \"one value from allowed_items\",\n        \"node\": \"W1, W2, W5, W3a, W3b, W3, or W4\",\n",
+     "    \"already_addressed\": [\n      {\n        \"item\": \"one value from allowed_items\",\n        \"node\": \"W1, W2, W3, or W4\",\n"
+    ],
+    [
+     "        \"item\": \"one value from allowed_items\",\n        \"node\": \"W1, W2, W5, W3a, W3b, W3, or W4\"\n",
+     "        \"item\": \"one value from allowed_items\",\n        \"node\": \"W1, W2, W3, or W4\"\n"
+    ],
+    [
+     "        \"item\": \"one value from allowed_items\",\n        \"node\": \"W1, W2, W5, W3a, W3b, W3, or W4\",\n",
+     "        \"item\": \"one value from allowed_items\",\n        \"node\": \"W1, W2, W3, or W4\",\n"
+    ],
+    [
+     "      \"enabled\": true,\n      \"description\": \"The final workup plan may contain only the seven Agent 2 workup categories defined in allowed_items.\",\n",
+     "      \"enabled\": true,\n      \"description\": \"The final workup plan may contain only the four Agent 2 workup categories defined in allowed_items.\",\n"
+    ],
+    [
+     "      \"W2\",\n      \"W5\",\n      \"W3a\",\n      \"W3b\",\n",
+     "      \"W2\",\n"
+    ],
+    [
+     "\n    \"completion_condition\": \"W1, W2, W5, W3a, W3b, W3, and W4 have each produced a valid response.\"\n",
+     "\n    \"completion_condition\": \"W1, W2, W3, and W4 have each produced a valid response.\"\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "knowledge/graph/agent3_decision_graph.json",
+   "change": "PY-199: A3 graph v0.3 adds conditional nodes TX5-TX10 (coverage, crystalloid type, vasopressor agent, corticosteroids, source control, serial lactate)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "  \"agent\": \"agent3_treatment\",\n  \"version\": \"0.3\",\n",
+     "  \"agent\": \"agent3_treatment\",\n  \"version\": \"0.2\",\n"
+    ],
+    [
+     "    \"Treatment decisions are evaluated in the order antimicrobial timing, fluids, vasopressors, and MAP target.\",\n    \"PY-199: conditional nodes TX5-TX10 follow (antimicrobial coverage, crystalloid type, vasopressor agent, corticosteroids, source control, serial lactate). A node is asked only when its ask_when condition holds; otherwise code records not_asked and moves to skip_to.\",\n",
+     "    \"Treatment decisions are evaluated in the order antimicrobial timing, fluids, vasopressors, and MAP target.\",\n"
+    ],
+    [
+     "      \"transitions\": {\n        \"target_65\": \"TX5\",\n        \"target_60_65\": \"TX5\",\n        \"not_applicable\": \"TX5\"\n",
+     "      \"transitions\": {\n        \"target_65\": \"TREATMENT_COMPLETE\",\n        \"target_60_65\": \"TREATMENT_COMPLETE\",\n        \"not_applicable\": \"TREATMENT_COMPLETE\"\n"
+    ],
+    [
+     "      ]\n    },\n\n    \"TX5\": {\n      \"title\": \"Empirical antimicrobial coverage\",\n\n      \"question\": \"Antimicrobials are recommended at this checkpoint. Based on the current checkpoint patient state and supplied guideline evidence, should the empirical regimen cover multidrug-resistant (MDR) pathogens and/or anaerobes?\",\n\n      \"allowed_answers\": [\n        \"mdr_and_anaerobes\",\n        \"mdr_only\",\n        \"anaerobes_only\",\n        \"neither\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"mdr_and_anaerobes\": \"TX6\",\n        \"mdr_only\": \"TX6\",\n        \"anaerobes_only\": \"TX6\",\n        \"neither\": \"TX6\",\n        \"indeterminate\": \"TX6\"\n      },\n\n      \"ask_when\": \"tx1_recommends_antimicrobials\",\n\n      \"skip_to\": \"TX6\",\n\n      \"plan_field\": \"antimicrobial_coverage\",\n\n      \"scope\": [\n        \"stmt_025\",\n        \"stmt_026\",\n        \"stmt_027\",\n        \"stmt_028\",\n        \"stmt_029\",\n        \"ats_cap2019::Question_11.2\",\n        \"ats_cap2019::Question_10\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); conditional node; clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"stmt_025\": [\n          \"auto_parsed\",\n          \"For adults with sepsis or septic shock at high risk of infection with a specific multidrug resistant (MDR) pathogen, we “suggest” using empi\"\n        ],\n        \"stmt_026\": [\n          \"auto_parsed\",\n          \"For adults with sepsis or septic shock at low risk of infection with a specific MDR pathogen, we “suggest against” using empirical antimicro\"\n        ],\n        \"stmt_027\": [\n          \"auto_parsed\",\n          \"For adults with sepsis or septic shock, we “suggest against” using empirical antifungal therapy.\"\n        ],\n        \"stmt_028\": [\n          \"auto_parsed\",\n          \"For adults with sepsis or septic shock without risk factors for anaerobic infection, we “suggest” using an empiric antibiotic regimen withou\"\n        ],\n        \"stmt_029\": [\n          \"manual_from_page_image+verified\",\n          \"For adults with sepsis or septic shock with specific risk factors for anaerobic infection, we “suggest” using an empiric antibiotic regimen \"\n        ],\n        \"ats_cap2019::Question_11.2\": [\n          \"ATS/IDSA CAP 2019, Question 11.2\",\n          \"We recommend clinicians only cover empirically for MRSA or P. aeruginosa in adults with CAP if locally validated risk factors for either pat\"\n        ],\n        \"ats_cap2019::Question_10\": [\n          \"ATS/IDSA CAP 2019, Question 10\",\n          \"We suggest not routinely adding anaerobic coverage for suspected aspiration pneumonia unless lung abscess or empyema is suspected\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"mdr_and_anaerobes\": {\n          \"mdr_coverage\": true,\n          \"anaerobic_coverage\": true,\n          \"empiric_antifungal\": false\n        },\n\n        \"mdr_only\": {\n          \"mdr_coverage\": true,\n          \"anaerobic_coverage\": false,\n          \"empiric_antifungal\": false\n        },\n\n        \"anaerobes_only\": {\n          \"mdr_coverage\": false,\n          \"anaerobic_coverage\": true,\n          \"empiric_antifungal\": false\n        },\n\n        \"neither\": {\n          \"mdr_coverage\": false,\n          \"anaerobic_coverage\": false,\n          \"empiric_antifungal\": false\n        },\n\n        \"indeterminate\": {\n          \"mdr_coverage\": null,\n          \"anaerobic_coverage\": null,\n          \"empiric_antifungal\": false\n        }\n      },\n\n      \"rules\": [\n        \"Use only information available by the current checkpoint cutoff.\",\n        \"MDR coverage only when the patient is at high risk of infection with a specific MDR pathogen; not when that risk is low.\",\n        \"Anaerobic coverage only when there are specific risk factors for anaerobic infection.\",\n        \"Empirical antifungal therapy is not recommended; it is not part of the answer.\",\n        \"Do not name specific drugs or doses.\",\n        \"If MDR or anaerobic risk cannot be judged from the available information, return indeterminate.\"\n      ]\n    },\n\n    \"TX6\": {\n      \"title\": \"Type of crystalloid\",\n\n      \"question\": \"IV crystalloid resuscitation is recommended at this checkpoint. Based on the current checkpoint patient state and supplied guideline evidence, which crystalloid should be used?\",\n\n      \"allowed_answers\": [\n        \"balanced_crystalloid\",\n        \"saline\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"balanced_crystalloid\": \"TX7\",\n        \"saline\": \"TX7\",\n        \"indeterminate\": \"TX7\"\n      },\n\n      \"ask_when\": \"tx2_gives_fluids\",\n\n      \"skip_to\": \"TX7\",\n\n      \"plan_field\": \"fluid_type\",\n\n      \"scope\": [\n        \"stmt_044\",\n        \"stmt_045\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); conditional node; clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"stmt_044\": [\n          \"auto_parsed\",\n          \"For adults with sepsis or septic shock undergoing initial resuscitation, we “suggest” using balanced crystalloids over 0.9% saline.\"\n        ],\n        \"stmt_045\": [\n          \"auto_parsed\",\n          \"For adults with sepsis or septic shock, we “suggest” using crystalloids alone over crystalloids with supplemental albumin for fluid resuscit\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"balanced_crystalloid\": {\n          \"fluid\": \"balanced_crystalloid\",\n          \"albumin\": false\n        },\n\n        \"saline\": {\n          \"fluid\": \"0.9%_saline\",\n          \"albumin\": false\n        },\n\n        \"indeterminate\": {\n          \"fluid\": null,\n          \"albumin\": false\n        }\n      },\n\n      \"rules\": [\n        \"Use only information available by the current checkpoint cutoff.\",\n        \"Balanced crystalloids are suggested over 0.9% saline for initial resuscitation; choose saline only when the patient state gives a specific reason.\",\n        \"Supplemental albumin is not recommended for initial resuscitation; it is not part of the answer.\",\n        \"Do not change the volume decided in TX2.\",\n        \"If the choice cannot be judged, return indeterminate.\"\n      ]\n    },\n\n    \"TX7\": {\n      \"title\": \"Vasopressor agent\",\n\n      \"question\": \"A vasopressor is recommended at this checkpoint. Based on the current checkpoint patient state and supplied guideline evidence, which vasopressor regimen should be used?\",\n\n      \"allowed_answers\": [\n        \"norepinephrine\",\n        \"norepinephrine_plus_vasopressin\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"norepinephrine\": \"TX8\",\n        \"norepinephrine_plus_vasopressin\": \"TX8\",\n        \"indeterminate\": \"TX8\"\n      },\n\n      \"ask_when\": \"tx3_starts_vasopressor\",\n\n      \"skip_to\": \"TX8\",\n\n      \"plan_field\": \"vasopressor_agent\",\n\n      \"scope\": [\n        \"stmt_053\",\n        \"stmt_055\",\n        \"stmt_056\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); conditional node; clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"stmt_053\": [\n          \"auto_parsed+verified\",\n          \"For adults with septic shock, we “recommend” using norepinephrine as the first-line agent over dopamine, epinephrine, or selepressin.\"\n        ],\n        \"stmt_055\": [\n          \"auto_parsed+verified\",\n          \"For adults with septic shock, we “suggest” using norepinephrine as the first-line agent over vasopressin or angiotensin II.\"\n        ],\n        \"stmt_056\": [\n          \"auto_parsed\",\n          \"For adults with septic shock on escalating doses of norepinephrine, we “suggest” adding vasopressin.\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"norepinephrine\": {\n          \"agent\": \"norepinephrine\",\n          \"add_vasopressin\": false\n        },\n\n        \"norepinephrine_plus_vasopressin\": {\n          \"agent\": \"norepinephrine\",\n          \"add_vasopressin\": true\n        },\n\n        \"indeterminate\": {\n          \"agent\": null,\n          \"add_vasopressin\": null\n        }\n      },\n\n      \"rules\": [\n        \"Use only information available by the current checkpoint cutoff.\",\n        \"Norepinephrine is the first-line agent.\",\n        \"Add vasopressin only when the patient is already on escalating doses of norepinephrine.\",\n        \"Do not choose dopamine, epinephrine, angiotensin II or other agents; they are outside this node.\",\n        \"If the regimen cannot be judged, return indeterminate.\"\n      ]\n    },\n\n    \"TX8\": {\n      \"title\": \"Corticosteroids in septic shock\",\n\n      \"question\": \"A vasopressor is recommended at this checkpoint. Based on the current checkpoint patient state and supplied guideline evidence, should IV corticosteroids be given for septic shock?\",\n\n      \"allowed_answers\": [\n        \"give\",\n        \"withhold\"\n      ],\n\n      \"transitions\": {\n        \"give\": \"TX9\",\n        \"withhold\": \"TX9\"\n      },\n\n      \"ask_when\": \"tx3_starts_vasopressor\",\n\n      \"skip_to\": \"TX9\",\n\n      \"plan_field\": \"corticosteroids\",\n\n      \"scope\": [\n        \"stmt_079\",\n        \"sccm_steroids2024::Recommendation_1A\",\n        \"sccm_steroids2024::Recommendation_1B\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); conditional node; clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"stmt_079\": [\n          \"auto_parsed\",\n          \"For adults with septic shock, we “suggest” using IV corticosteroids.\"\n        ],\n        \"sccm_steroids2024::Recommendation_1A\": [\n          \"SCCM corticosteroid guidelines focused update 2024, Recommendation 1A\",\n          \"We “suggest” administering corticosteroids to adult patients with septic shock.\"\n        ],\n        \"sccm_steroids2024::Recommendation_1B\": [\n          \"SCCM corticosteroid guidelines focused update 2024, Recommendation 1B\",\n          \"We “recommend against” administration of high dose/short duration corticosteroids (> 400 mg/d hydrocortisone equivalent for < 3 d) for adult\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"give\": {\n          \"give_corticosteroids\": true\n        },\n\n        \"withhold\": {\n          \"give_corticosteroids\": false\n        }\n      },\n\n      \"rules\": [\n        \"Use only information available by the current checkpoint cutoff.\",\n        \"Return give only for septic shock (vasopressor-requiring hypotension attributed to infection).\",\n        \"Do not recommend high-dose, short-course corticosteroids.\",\n        \"Do not name a specific drug, dose or duration.\",\n        \"Return withhold when septic shock is not established at this checkpoint.\"\n      ]\n    },\n\n    \"TX9\": {\n      \"title\": \"Source control\",\n\n      \"question\": \"Infection is suspected at this checkpoint. Based on the current checkpoint patient state and supplied guideline evidence, is there a specific anatomical source of infection that needs source control within 6 hours?\",\n\n      \"allowed_answers\": [\n        \"needed\",\n        \"not_needed\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"needed\": \"TX10\",\n        \"not_needed\": \"TX10\",\n        \"indeterminate\": \"TX10\"\n      },\n\n      \"ask_when\": \"r1_infection_yes\",\n\n      \"skip_to\": \"TX10\",\n\n      \"plan_field\": \"source_control\",\n\n      \"scope\": [\n        \"stmt_023\",\n        \"stmt_024\",\n        \"nice_ng253_1_11_4\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); conditional node; clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"stmt_023\": [\n          \"auto_parsed\",\n          \"Adults with sepsis or septic shock should be rapidly evaluated for specific anatomical diagnoses or sources of infection that require emerge\"\n        ],\n        \"stmt_024\": [\n          \"auto_parsed\",\n          \"For adults with sepsis or septic shock and a specific anatomical diagnosis or source of infection that requires source control, we “suggest”\"\n        ],\n        \"nice_ng253_1_11_4\": [\n          \"NICE NG253 suspected sepsis, recommendation 1.11.4\",\n          \"Involve the relevant surgical team early on if surgical or radiological intervention is suitable for the source of infection. The surgical t\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"needed\": {\n          \"source_control_within_6h\": true\n        },\n\n        \"not_needed\": {\n          \"source_control_within_6h\": false\n        },\n\n        \"indeterminate\": {\n          \"source_control_within_6h\": null\n        }\n      },\n\n      \"rules\": [\n        \"Use only information available by the current checkpoint cutoff.\",\n        \"Return needed only when the available information identifies a specific anatomical source that requires a procedure or drainage.\",\n        \"Do not name a specific procedure.\",\n        \"Return not_needed when no such source is identified.\",\n        \"If a source is suspected but not yet localised, return indeterminate.\"\n      ]\n    },\n\n    \"TX10\": {\n      \"title\": \"Serial lactate\",\n\n      \"question\": \"Lactate was elevated or shock is a concern at this checkpoint. Based on the current checkpoint patient state and supplied guideline evidence, should a repeat lactate measurement be used to guide resuscitation?\",\n\n      \"allowed_answers\": [\n        \"recommend\",\n        \"not_needed\"\n      ],\n\n      \"transitions\": {\n        \"recommend\": \"TREATMENT_COMPLETE\",\n        \"not_needed\": \"TREATMENT_COMPLETE\"\n      },\n\n      \"ask_when\": \"lactate_elevated_or_shock\",\n\n      \"skip_to\": \"TREATMENT_COMPLETE\",\n\n      \"plan_field\": \"repeat_lactate\",\n\n      \"scope\": [\n        \"stmt_051\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); conditional node; clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"stmt_051\": [\n          \"auto_parsed\",\n          \"For adults with sepsis and elevated lactate or septic shock, we “suggest” using serial lactate measurements to guide resuscitation.\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"repeat_lactate\": true\n        },\n\n        \"not_needed\": {\n          \"repeat_lactate\": false\n        }\n      },\n\n      \"rules\": [\n        \"Use only information available by the current checkpoint cutoff.\",\n        \"Return recommend when the initial lactate was elevated or septic shock is a concern and resuscitation is ongoing or planned.\",\n        \"Return not_needed when a repeat lactate has already resulted at this checkpoint or resuscitation is not being guided.\"\n      ]\n",
+     "      ]\n"
+    ],
+    [
+     "      \"status\": \"complete\",\n      \"description\": \"All Agent 3 treatment decisions (TX1-TX4 always, TX5-TX10 when their condition holds) have been evaluated and accumulated into the final treatment plan.\"\n",
+     "      \"status\": \"complete\",\n      \"description\": \"All four Agent 3 initial-treatment decisions have been evaluated and accumulated into the final treatment plan.\"\n"
+    ],
+    [
+     "      \"TX3\",\n      \"TX4\",\n      \"TX5\",\n      \"TX6\",\n      \"TX7\",\n      \"TX8\",\n      \"TX9\",\n      \"TX10\"\n",
+     "      \"TX3\",\n      \"TX4\"\n"
+    ],
+    [
+     "\n    \"completion_condition\": \"TX1, TX2, TX3, and TX4 have each produced a valid response; TX5-TX10 have each produced a valid response or were not asked.\"\n",
+     "\n    \"completion_condition\": \"TX1, TX2, TX3, and TX4 have each produced a valid response.\"\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent3.py",
+   "change": "PY-199: conditional nodes TX5-TX10 (ask_when checked in code, not_asked otherwise); plan fields and dry-run bases",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "    -> TX4 MAP target\n    -> TX5-TX10 conditional (PY-199): coverage, crystalloid type, vasopressor agent,\n       corticosteroids, source control, serial lactate\n",
+     "    -> TX4 MAP target\n"
+    ],
+    [
+     "    },\n\n    # PY-199 conditional nodes\n    \"TX5\": {\"mdr_and_anaerobes\": [\"stmt_025\", \"stmt_029\"], \"mdr_only\": \"stmt_025\",\n            \"anaerobes_only\": \"stmt_029\", \"neither\": [\"stmt_026\", \"stmt_028\"], \"indeterminate\": None},\n    \"TX6\": {\"balanced_crystalloid\": \"stmt_044\", \"saline\": None, \"indeterminate\": None},\n    \"TX7\": {\"norepinephrine\": \"stmt_053\", \"norepinephrine_plus_vasopressin\": [\"stmt_053\", \"stmt_056\"],\n            \"indeterminate\": None},\n    \"TX8\": {\"give\": \"stmt_079\", \"withhold\": None},\n    \"TX9\": {\"needed\": \"stmt_024\", \"not_needed\": None, \"indeterminate\": None},\n    \"TX10\": {\"recommend\": \"stmt_051\", \"not_needed\": None},\n",
+     "    },\n"
+    ],
+    [
+     "        \"map_target\": None,\n        # PY-199: conditional nodes TX5-TX10 (\"not_asked\" when their condition does not hold)\n        \"antimicrobial_coverage\": None,\n        \"fluid_type\": None,\n        \"vasopressor_agent\": None,\n        \"corticosteroids\": None,\n        \"source_control\": None,\n        \"repeat_lactate\": None,\n",
+     "        \"map_target\": None,\n"
+    ],
+    [
+     "\n    elif node.get(\"plan_field\"):   # PY-199: TX5-TX10\n\n        plan[node[\"plan_field\"]] = {\n            \"decision\": answer,\n            \"node\": node_id,\n            \"basis\": basis,\n            **mapping,\n        }\n\n\ndef node_condition(node, plan, case):\n    \"\"\"PY-199: TX5-TX10 are asked only when their graph condition (ask_when) holds; decided in code from the\n    plan so far and the checkpoint input. Returns (asked, reason_if_not_asked).\"\"\"\n    when = node.get(\"ask_when\")\n    if when is None:\n        return True, None\n    inp = case.get(\"input\") or {}\n    a1 = inp.get(\"agent1_result\") or {}\n\n    def decision(field):\n        return (plan.get(field) or {}).get(\"decision\")\n\n    if when == \"tx1_recommends_antimicrobials\":\n        asked = decision(\"antimicrobial_timing\") in (\"within_1h\", \"within_3h\")\n    elif when == \"tx2_gives_fluids\":\n        asked = decision(\"fluids\") == \"give\"\n    elif when == \"tx3_starts_vasopressor\":\n        asked = decision(\"vasopressors\") == \"start\"\n    elif when == \"r1_infection_yes\":\n        asked = inp.get(\"agent1_infection_evidence\") == \"yes\"\n    elif when == \"lactate_elevated_or_shock\":\n        lactate = ((inp.get(\"checkpoint_state\") or {}).get(\"labs\") or {}).get(\"lactate_initial\") or {}\n        try:\n            high = lactate.get(\"status\") == \"resulted\" and float(lactate.get(\"value\")) > 2\n        except (TypeError, ValueError):\n            high = False\n        asked = high or a1.get(\"shock_concern\") not in (False, None, \"no\")\n    else:\n        raise ValueError(f\"unknown ask_when condition: {when!r}\")\n    return asked, None if asked else f\"condition {when} not met\"\n\n",
+     "\n"
+    ],
+    [
+     "        )\n\n        asked, why_not = node_condition(node, plan, case)\n        if not asked:   # PY-199: conditional node skipped in code, no model call\n            trace.append({\"node\": node_id, \"title\": node[\"title\"], \"question\": node[\"question\"],\n                          \"scope\": node[\"scope\"], \"attempts\": [], \"tokens\": 0, \"outcome\": \"not_asked\",\n                          \"reason\": why_not})\n            plan[node[\"plan_field\"]] = {\"decision\": \"not_asked\", \"node\": node_id, \"basis\": [],\n                                        \"condition\": node[\"ask_when\"]}\n            node_id = node[\"skip_to\"]\n            continue\n",
+     "        )\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "common/minimum_evidence.py",
+   "change": "PY-199: minimum-evidence entries for A2 W5/W3a/W3b and A3 TX5-TX10",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "A2_COMMON = [(\"agent1_context.tier\", \"Agent 1 tier\"), (\"agent1_context.shock_concern\", \"Agent 1 shock concern\")]\nA2 = {\"W1\": A2_COMMON, \"W2\": A2_COMMON, \"W3\": A2_COMMON + [(\"input.chief_complaint\", \"chief complaint\")], \"W4\": A2_COMMON,\n      \"W5\": A2_COMMON, \"W3a\": A2_COMMON, \"W3b\": A2_COMMON}  # PY-199\n",
+     "A2_COMMON = [(\"agent1_context.tier\", \"Agent 1 tier\"), (\"agent1_context.shock_concern\", \"Agent 1 shock concern\")]\nA2 = {\"W1\": A2_COMMON, \"W2\": A2_COMMON, \"W3\": A2_COMMON + [(\"input.chief_complaint\", \"chief complaint\")], \"W4\": A2_COMMON}\n"
+    ],
+    [
+     "    \"TX4\": [(\"input.age\", \"age\")],\n    # PY-199: conditional nodes; their ask_when condition is checked before this table\n    **{n: A3_TIER for n in (\"TX5\", \"TX6\", \"TX7\", \"TX8\", \"TX9\", \"TX10\")},\n",
+     "    \"TX4\": [(\"input.age\", \"age\")],\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent3.py",
+   "change": "PY-199: not-asked conditional nodes stay out of the trace (recorded in the plan only)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "        asked, why_not = node_condition(node, plan, case)\n        if not asked:   # PY-199: conditional node skipped in code, no model call and no trace step\n",
+     "        asked, why_not = node_condition(node, plan, case)\n        if not asked:   # PY-199: conditional node skipped in code, no model call\n            trace.append({\"node\": node_id, \"title\": node[\"title\"], \"question\": node[\"question\"],\n                          \"scope\": node[\"scope\"], \"attempts\": [], \"tokens\": 0, \"outcome\": \"not_asked\",\n                          \"reason\": why_not})\n"
+    ],
+    [
+     "            plan[node[\"plan_field\"]] = {\"decision\": \"not_asked\", \"node\": node_id, \"basis\": [],\n                                        \"condition\": node[\"ask_when\"], \"reason\": why_not}\n",
+     "            plan[node[\"plan_field\"]] = {\"decision\": \"not_asked\", \"node\": node_id, \"basis\": [],\n                                        \"condition\": node[\"ask_when\"]}\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-27",
+   "file": "agents/run_agent4_t0.py",
+   "change": "PY-200: retry prompt names the allowed field path a rejected A4_T0 reason field most likely meant (hint only; validation unchanged)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\ndef retry_path_hints(failures: list[str], payload: dict) -> list[str]:\n    \"\"\"PY-200: for each rejected reason field, name the allowed path(s) it most likely meant.\n\n    Only a hint in the retry prompt; validation is unchanged. A candidate must keep the first segment and end\n    with the same remaining segments (a dropped middle segment such as prior_history); otherwise none is given.\n    \"\"\"\n    allowed = available_field_paths(sanitize_t0_payload(payload), decision_point=\"T0\")\n    hints: list[str] = []\n    for failure in failures:\n        if not failure.startswith(\"V3_reason_field_not_allowed:\"):\n            continue\n        field = failure.split(\":\", 1)[1]\n        head, _, tail = field.partition(\".\")\n        if not tail:\n            continue\n        matches = sorted(p for p in allowed if p.startswith(head + \".\") and p.endswith(\".\" + tail) and p != field)\n        if matches:\n            hints.append(f\"{field} is not a field; use {' or '.join(matches[:3])}\")\n    return hints\n\n\n",
+     "\n"
+    ],
+    [
+     "            system = SYSTEM if attempt == 0 else SYSTEM + \"\\n\\nPrevious reply rejected: \" + \"; \".join(failures)\n            hints = retry_path_hints(failures, payload) if attempt else []\n            if hints:\n                system += \"\\nField paths: \" + \"; \".join(hints)\n",
+     "            system = SYSTEM if attempt == 0 else SYSTEM + \"\\n\\nPrevious reply rejected: \" + \"; \".join(failures)\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-10-28",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-205_sheldon: optional research-window guard before all checkpoint states; retain partial output for code-only monitoring; defaults and clinical rules unchanged",
+   "approved_by": "Sheldon: bounded engineering closeout, no clinical-policy change",
+   "pairs": [
+    [
+     "def run_longitudinal_case(case: dict, client=None, config=None, *, agent_runners=None, research_waiting_end=None,\n                          research_journey=None, research_sink=None, checkpoint_guard=None) -> dict:\n",
+     "def run_longitudinal_case(case: dict, client=None, config=None, *, agent_runners=None, research_waiting_end=None,\n                          research_journey=None, research_sink=None) -> dict:\n"
+    ],
+    [
+     "    for planned in checkpoint_plan[\"checkpoints\"]:\n        if research_sink is not None:\n",
+     "    for planned in checkpoint_plan[\"checkpoints\"]:\n        if journey is not None and research_sink is not None:\n"
+    ],
+    [
+     "        cutoff = checkpoint[\"cutoff_time\"]\n        if checkpoint_guard is not None:\n            checkpoint_guard(checkpoint_id, cutoff)\n",
+     "        cutoff = checkpoint[\"cutoff_time\"]\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-10",
+   "file": "agents/run_agent1.py",
+   "change": "PY-207: a single MAP < 65 is shock 'possible, need more data'; confirmed by a second MAP < 65 or lactate >= 2 (clinician review: Dave, Mike); R4 answer and tier unchanged, confirmation reported",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "def r4_code_decision(node, case, decision_time):\n    \"\"\"PY-195 (Yana, 2026-10-26): MAP < 65 mm Hg at the decision time answers R4 \"yes\" in code\n    (Sepsis-3 septic shock criteria and SSC MAP target 65; both in the node scope). Otherwise the\n    model answers R4 as before. R3 still weighs a non-infectious cause of the hypotension.\n    PY-207 (Yana, 2026-11-10, after clinician review by Dave and Mike): one MAP < 65 is \"possible,\n    need more data\" (a single automated reading may be a measurement error, a wrong cuff size or a\n    low baseline). It is confirmed by a second MAP < 65 or by a resulted lactate >= 2 mmol/L. The\n    answer stays \"yes\" so the tier logic is unchanged; the confirmation is reported separately.\"\"\"\n    if node.get(\"id\") != \"R4\":\n        return None\n    m = current_map(case, decision_time)\n    if m is None or m >= 65:\n        return None\n    confirmation = shock_confirmation(case, decision_time)\n    sid, sid2 = \"sepsis3::septic_shock_criteria\", \"stmt_013\"\n    missing = ([\"repeat blood pressure with a correctly sized cuff\", \"lactate\"]\n               if confirmation == \"unconfirmed_single_reading\" else [])\n    return {\n        \"answer\": \"yes\",\n        \"supporting_evidence\": [\n            {\"patient_finding\": f\"MAP {m:.0f} mm Hg at {decision_time}\", \"statement_id\": sid,\n             \"quote\": STMTS[sid][\"statement\"], \"implication\": \"Hypotension below MAP 65: shock concern (code rule).\"},\n            {\"patient_finding\": f\"MAP {m:.0f} mm Hg\", \"statement_id\": sid2, \"quote\": STMTS[sid2][\"statement\"],\n             \"implication\": \"Below the SSC initial MAP target of 65 mm Hg.\"}],\n        \"opposing_evidence\": ([{\"patient_finding\": \"single blood-pressure reading; not yet repeated\",\n                                \"statement_id\": None, \"quote\": None,\n                                \"implication\": \"May be a measurement error, a wrong cuff size or a low baseline.\"}]\n                              if confirmation == \"unconfirmed_single_reading\" else []),\n        \"missing_information\": missing + [\"response to fluid resuscitation\", \"repeat lactate\"],\n        \"decided_by\": \"code_map_below_65\" if confirmation != \"unconfirmed_single_reading\"\n                      else \"code_map_below_65_unconfirmed\",\n        \"shock_confirmation\": confirmation,\n    }\n\n\ndef shock_confirmation(case, decision_time):\n    \"\"\"PY-207: how a MAP < 65 at this decision time is supported.\n    confirmed_repeat_map: the previous visible MAP was also < 65; confirmed_lactate: a resulted lactate\n    >= 2 mmol/L is visible; otherwise unconfirmed_single_reading (always at T0, where only triage exists).\"\"\"\n    if decision_time == \"T0\":\n        return \"unconfirmed_single_reading\"\n    state = (case.get(\"input\") or {}).get(\"checkpoint_state\") or {}\n    trend = state.get(\"vitals_trend\") if isinstance(state, dict) else None\n    item = trend.get(\"map\") if isinstance(trend, dict) else None\n    if isinstance(item, dict) and (item.get(\"n\") or 0) >= 2 and isinstance(item.get(\"previous\"), (int, float)) \\\n            and item[\"previous\"] < 65:\n        return \"confirmed_repeat_map\"\n    tv = ((case.get(\"input\") or {}).get(\"triage_vitals\") or {})\n    tmap = tv.get(\"map\")\n    if not isinstance(tmap, (int, float)) and isinstance(tv.get(\"sbp\"), (int, float)) and isinstance(tv.get(\"dbp\"), (int, float)):\n        tmap = (tv[\"sbp\"] + 2 * tv[\"dbp\"]) / 3\n    if isinstance(tmap, (int, float)) and tmap < 65:\n        return \"confirmed_repeat_map\"\n    labs = state.get(\"labs\") if isinstance(state, dict) else None\n    for key in (\"lactate_repeat\", \"lactate_initial\"):\n        lab = labs.get(key) if isinstance(labs, dict) else None\n        if isinstance(lab, dict) and isinstance(lab.get(\"value\"), (int, float)) and lab[\"value\"] >= 2:\n            return \"confirmed_lactate\"\n    return \"unconfirmed_single_reading\"\n\n\n",
+     "def r4_code_decision(node, case, decision_time):\n    \"\"\"PY-195 (Yana, 2026-10-26): MAP < 65 mm Hg at the decision time answers R4 \"yes\" in code\n    (Sepsis-3 septic shock criteria and SSC MAP target 65; both in the node scope). Otherwise the\n    model answers R4 as before. R3 still weighs a non-infectious cause of the hypotension.\"\"\"\n    if node.get(\"id\") != \"R4\":\n        return None\n    m = current_map(case, decision_time)\n    if m is None or m >= 65:\n        return None\n    sid, sid2 = \"sepsis3::septic_shock_criteria\", \"stmt_013\"\n    return {\n        \"answer\": \"yes\",\n        \"supporting_evidence\": [\n            {\"patient_finding\": f\"MAP {m:.0f} mm Hg at {decision_time}\", \"statement_id\": sid,\n             \"quote\": STMTS[sid][\"statement\"], \"implication\": \"Hypotension below MAP 65: shock concern (code rule).\"},\n            {\"patient_finding\": f\"MAP {m:.0f} mm Hg\", \"statement_id\": sid2, \"quote\": STMTS[sid2][\"statement\"],\n             \"implication\": \"Below the SSC initial MAP target of 65 mm Hg.\"}],\n        \"opposing_evidence\": [],\n        \"missing_information\": [\"response to fluid resuscitation\", \"repeat lactate\"],\n        \"decided_by\": \"code_map_below_65\",\n    }\n\n\n"
+    ],
+    [
+     "    terminal = dict(GRAPH[\"terminals\"].get(node_id, {\"tier\": \"error\"}))\n    r4_step = next((st for st in trace if st.get(\"node\") == \"R4\" and st.get(\"answer\") == \"yes\"), None)\n    if r4_step is not None:                              # PY-207: shock confirmation reported with the tier\n        terminal[\"shock_confirmation\"] = (r4_step.get(\"reply\") or {}).get(\"shock_confirmation\", \"model\")\n",
+     "    terminal = dict(GRAPH[\"terminals\"].get(node_id, {\"tier\": \"error\"}))\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-10",
+   "file": "knowledge/graph/agent2_decision_graph.json",
+   "change": "PY-208: urinalysis (W3a) and chest X-ray (W3b) priority immediate instead of this_visit (clinician review: Dave)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\"W3a\": {\n      \"title\": \"Urinalysis\",\n\n      \"question\": \"Based only on information available at T0 and the current investigation status, should urinalysis be addressed to identify the source of infection?\",\n\n      \"item\": \"urinalysis\",\n\n      \"allowed_answers\": [\n        \"recommend\",\n        \"already_addressed\",\n        \"not_indicated\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"recommend\": \"W3b\",\n        \"already_addressed\": \"W3b\",\n        \"not_indicated\": \"W3b\",\n        \"indeterminate\": \"W3b\"\n      },\n\n      \"scope\": [\n        \"nice_ng253_1_11_2\",\n        \"nice_ng253_1_11_1\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); scope from parsed guideline statements, clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"nice_ng253_1_11_2\": [\n          \"NICE NG253 suspected sepsis\",\n          \"Consider urine analysis and chest X‑ray to identify the source of infection in all people with suspected sepsis. [2016]\"\n        ],\n        \"nice_ng253_1_11_1\": [\n          \"NICE NG253 suspected sepsis\",\n          \"Tailor investigations of the sources of infection to the person's clinical history and to findings from examination. [2016]\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"immediate\"",
+     "\"W3a\": {\n      \"title\": \"Urinalysis\",\n\n      \"question\": \"Based only on information available at T0 and the current investigation status, should urinalysis be addressed to identify the source of infection?\",\n\n      \"item\": \"urinalysis\",\n\n      \"allowed_answers\": [\n        \"recommend\",\n        \"already_addressed\",\n        \"not_indicated\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"recommend\": \"W3b\",\n        \"already_addressed\": \"W3b\",\n        \"not_indicated\": \"W3b\",\n        \"indeterminate\": \"W3b\"\n      },\n\n      \"scope\": [\n        \"nice_ng253_1_11_2\",\n        \"nice_ng253_1_11_1\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); scope from parsed guideline statements, clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"nice_ng253_1_11_2\": [\n          \"NICE NG253 suspected sepsis\",\n          \"Consider urine analysis and chest X‑ray to identify the source of infection in all people with suspected sepsis. [2016]\"\n        ],\n        \"nice_ng253_1_11_1\": [\n          \"NICE NG253 suspected sepsis\",\n          \"Tailor investigations of the sources of infection to the person's clinical history and to findings from examination. [2016]\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"this_visit\""
+    ],
+    [
+     "\"W3b\": {\n      \"title\": \"Chest radiography\",\n\n      \"question\": \"Based only on information available at T0 and the current investigation status, should chest radiography (or lung ultrasound where appropriate) be addressed to identify the source of infection?\",\n\n      \"item\": \"chest_xray\",\n\n      \"allowed_answers\": [\n        \"recommend\",\n        \"already_addressed\",\n        \"not_indicated\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"recommend\": \"W3\",\n        \"already_addressed\": \"W3\",\n        \"not_indicated\": \"W3\",\n        \"indeterminate\": \"W3\"\n      },\n\n      \"scope\": [\n        \"nice_ng253_1_11_2\",\n        \"nice_ng253_1_11_1\",\n        \"ats_cap2026::Question_1\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); scope from parsed guideline statements, clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"nice_ng253_1_11_2\": [\n          \"NICE NG253 suspected sepsis\",\n          \"Consider urine analysis and chest X‑ray to identify the source of infection in all people with suspected sepsis. [2016]\"\n        ],\n        \"nice_ng253_1_11_1\": [\n          \"NICE NG253 suspected sepsis\",\n          \"Tailor investigations of the sources of infection to the person's clinical history and to findings from examination. [2016]\"\n        ],\n        \"ats_cap2026::Question_1\": [\n          \"ATS CAP 2026, Question 1\",\n          \"For adults with suspected CAP, we suggest lung ultrasound is an acceptable diagnostic alternative to chest radiography in medical centers wh\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"immediate\"",
+     "\"W3b\": {\n      \"title\": \"Chest radiography\",\n\n      \"question\": \"Based only on information available at T0 and the current investigation status, should chest radiography (or lung ultrasound where appropriate) be addressed to identify the source of infection?\",\n\n      \"item\": \"chest_xray\",\n\n      \"allowed_answers\": [\n        \"recommend\",\n        \"already_addressed\",\n        \"not_indicated\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"recommend\": \"W3\",\n        \"already_addressed\": \"W3\",\n        \"not_indicated\": \"W3\",\n        \"indeterminate\": \"W3\"\n      },\n\n      \"scope\": [\n        \"nice_ng253_1_11_2\",\n        \"nice_ng253_1_11_1\",\n        \"ats_cap2026::Question_1\"\n      ],\n\n      \"scope_source\": \"Added 2026-10-27 (PY-199, approved by Yana); scope from parsed guideline statements, clinician sign-off pending\",\n\n      \"scope_provenance\": {\n        \"nice_ng253_1_11_2\": [\n          \"NICE NG253 suspected sepsis\",\n          \"Consider urine analysis and chest X‑ray to identify the source of infection in all people with suspected sepsis. [2016]\"\n        ],\n        \"nice_ng253_1_11_1\": [\n          \"NICE NG253 suspected sepsis\",\n          \"Tailor investigations of the sources of infection to the person's clinical history and to findings from examination. [2016]\"\n        ],\n        \"ats_cap2026::Question_1\": [\n          \"ATS CAP 2026, Question 1\",\n          \"For adults with suspected CAP, we suggest lung ultrasound is an acceptable diagnostic alternative to chest radiography in medical centers wh\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"this_visit\""
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-10",
+   "file": "agents/agent4_safety.py",
+   "change": "PY-209: ICU9 Tier A trigger, MAP < 65 after the initial 30 mL/kg bolus (SSC statement 11; clinician review: Dave)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "        tier_a.append({\"id\": \"ICU8_hypotension_with_lactate_ge_4\", \"field\": \"patient_state.vitals.map\", \"tier\": \"A\"})\n    # PY-209 (Yana, 2026-11-10, clinician review): MAP < 65 that persists after the initial 30 mL/kg\n    # bolus needs a vasopressor and ICU-level care (SSC statement 11), whatever the lactate.\n    fluid_done = resolve(payload, \"patient_state.resuscitation.initial_fluid_30ml_per_kg.completed\")\n    if map_now is not None and map_now < 65 and fluid_done is True:\n        tier_a.append({\"id\": \"ICU9_hypotension_after_30ml_per_kg\", \"field\": \"patient_state.vitals.map\", \"tier\": \"A\"})\n",
+     "        tier_a.append({\"id\": \"ICU8_hypotension_with_lactate_ge_4\", \"field\": \"patient_state.vitals.map\", \"tier\": \"A\"})\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-10",
+   "file": "knowledge/graph/agent2_decision_graph.json",
+   "change": "PY-210: new Agent 2 node W6 12-lead ECG (immediate), decided in code; triggers from ACS 2025, HF 2022 and stroke 2026 ECG recommendations plus the clinician panel rule age >= 65 with triage hypotension (clinician review: Dave)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\"All eight workup nodes are evaluated for every patient",
+     "\"All seven workup nodes are evaluated for every patient"
+    ],
+    [
+     "    \"alternative_diagnosis_testing\",\n    \"ecg_12_lead\"\n  ],\n\n  \"allowed_answers\"",
+     "    \"alternative_diagnosis_testing\"\n  ],\n\n  \"allowed_answers\""
+    ],
+    [
+     "      \"transitions\": {\n        \"recommend\": \"W6\",\n        \"already_addressed\": \"W6\",\n        \"not_indicated\": \"W6\",\n        \"indeterminate\": \"W6\"\n      },\n\n      \"scope\": [\n        \"stmt_005\",",
+     "      \"transitions\": {\n        \"recommend\": \"WORKUP_COMPLETE\",\n        \"already_addressed\": \"WORKUP_COMPLETE\",\n        \"not_indicated\": \"WORKUP_COMPLETE\",\n        \"indeterminate\": \"WORKUP_COMPLETE\"\n      },\n\n      \"scope\": [\n        \"stmt_005\","
+    ],
+    [
+     "    },\n\n    \"W6\": {\n      \"title\": \"12-lead ECG\",\n\n      \"question\": \"Based only on information available at T0, should a 12-lead ECG be obtained now?\",\n\n      \"item\": \"ecg_12_lead\",\n\n      \"allowed_answers\": [\n        \"recommend\",\n        \"already_addressed\",\n        \"not_indicated\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"recommend\": \"WORKUP_COMPLETE\",\n        \"already_addressed\": \"WORKUP_COMPLETE\",\n        \"not_indicated\": \"WORKUP_COMPLETE\",\n        \"indeterminate\": \"WORKUP_COMPLETE\"\n      },\n\n      \"decided_in_code\": true,\n\n      \"scope\": [\n        \"acs2025::3_1_2_1\",\n        \"hf2022::4_1_1_3\",\n        \"stroke2026::3_3_1\"\n      ],\n\n      \"scope_source\": \"Added 2026-11-10 (PY-210, approved by Yana) after clinician review (Dave). Decided in code, no model call. The sepsis guidelines in the knowledge graph (SSC 2026, NICE NG253) make no ECG recommendation. Triggers come from the three recommendations in scope, the clinician panel rule (clinician_rule) and observed ED practice (practice_rule).\",\n\n      \"scope_provenance\": {\n        \"acs2025::3_1_2_1\": [\"2025 ACC/AHA ACS\", \"In patients with suspected ACS, acquisition and interpretation of an ECG within 10 minutes is recommended to help guide patient management.\"],\n        \"hf2022::4_1_1_3\": [\"2022 AHA/ACC/HFSA heart failure\", \"For all patients presenting with HF, a 12-lead ECG should be performed at the initial encounter to optimize management.\"],\n        \"stroke2026::3_3_1\": [\"2026 AHA/ASA acute ischemic stroke\", \"In patients with suspected acute stroke, baseline electrocardiographic assessment is recommended but should not delay initiation of IVT or EVT.\"]\n      },\n\n      \"clinician_rule\": {\n        \"source\": \"Clinician panel review of the RADAR review page (Dave), 2026-11-10\",\n        \"rule\": \"Age 65 or older with hypotension at triage (systolic blood pressure < 90 mm Hg or MAP < 65 mm Hg): obtain an ECG at triage.\"\n      },\n\n      \"practice_rule\": {\n        \"source\": \"Observed ED practice, MIMIC-IV-ED and MC-MED 1,500-visit cohorts (approved by Yana 2026-11-10, to be shown to the clinician panel)\",\n        \"rule\": \"Also obtain an ECG at triage for syncope, presyncope or dizziness; palpitations; shortness of breath; hypotension at any age; heart rate >= 120 or < 50 /min; a known arrhythmia or pacemaker; or age 65 or older with weakness, fatigue or confusion.\",\n        \"evaluation\": \"Against ECGs obtained within 1 h of arrival: balanced accuracy 0.69 (MIMIC) and 0.71 (MC-MED) versus 0.60 and 0.60 for the guideline and clinician triggers alone; important ECG findings in MIMIC machine readings caught 187/257 versus 73/257.\"\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"immediate\"\n        },\n\n        \"already_addressed\": {\n          \"recommended\": false,\n          \"already_addressed\": true,\n          \"priority\": null\n        },\n\n        \"not_indicated\": {\n          \"recommended\": false,\n          \"already_addressed\": false,\n          \"priority\": null\n        },\n\n        \"indeterminate\": {\n          \"recommended\": null,\n          \"already_addressed\": null,\n          \"priority\": null\n        }\n      },\n\n      \"rules\": [\n        \"Decided in code from T0 information only; no model call.\",\n        \"Return recommend (immediate) when the chief complaint suggests acute coronary syndrome (chest pain or pressure), stroke (stroke-like symptoms) or heart failure (heart failure named in the complaint, or shortness of breath with known heart failure).\",\n        \"Return recommend (immediate) when the patient is 65 or older with systolic blood pressure < 90 mm Hg or MAP < 65 mm Hg at triage (clinician panel rule).\",\n        \"Return recommend (immediate) for the observed-practice triggers in practice_rule.\",\n        \"Return already_addressed when an ECG is already ordered or done at T0.\",\n        \"Return indeterminate when no trigger applies and the triage vital signs, or the age needed for a complaint of weakness, fatigue or confusion, are unknown.\",\n        \"Otherwise return not_indicated: no trigger is met and the decision is left to the clinician.\"\n      ]\n    }\n  },\n\n  \"terminals\": {",
+     "    }\n  },\n\n  \"terminals\": {"
+    ],
+    [
+     "\"All eight Agent 2 workup categories have been evaluated. The final workup plan is assembled from the accumulated W1, W2, W5, W3a, W3b, W3, W4 and W6 decisions.\"",
+     "\"All seven Agent 2 workup categories have been evaluated. The final workup plan is assembled from the accumulated W1, W2, W5, W3a, W3b, W3 and W4 decisions.\""
+    ],
+    [
+     "only the eight Agent 2 workup categories defined in allowed_items",
+     "only the seven Agent 2 workup categories defined in allowed_items"
+    ],
+    [
+     "      \"W3\",\n      \"W4\",\n      \"W6\"\n    ],",
+     "      \"W3\",\n      \"W4\"\n    ],"
+    ],
+    [
+     "\"W1, W2, W5, W3a, W3b, W3, W4, and W6 have each produced a valid response.\"",
+     "\"W1, W2, W5, W3a, W3b, W3, and W4 have each produced a valid response.\""
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-10",
+   "file": "agents/run_agent2.py",
+   "change": "PY-210: W6 12-lead ECG code decision (w6_ecg_code_decision); no model call",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "# PY-210 (Yana, 2026-11-10, after clinician review by Dave): W6 12-lead ECG, decided in code.\n# The sepsis guidelines (SSC 2026, NICE NG253) make no ECG recommendation. Triggers: the scoped ACS 2025 /\n# HF 2022 / stroke 2026 recommendations, the clinician panel rule (age >= 65 with triage hypotension) and\n# observed ED practice (graph node W6 practice_rule). No trigger -> not_indicated (left to the clinician).\nECG_TRIGGERS = (\n    (\"acs2025::3_1_2_1\", \"acute coronary syndrome (chest pain or pressure)\",\n     re.compile(r\"chest\\s*(pain|pressure|tight|discomfort)|angina|\\bcp\\b\", re.I)),\n    (\"stroke2026::3_3_1\", \"stroke (stroke-like symptoms)\",\n     re.compile(r\"stroke|\\bcva\\b|\\btia\\b|slurred|facial droop|aphasia|hemipar|hemipleg\", re.I)),\n    (\"hf2022::4_1_1_3\", \"heart failure (named in the complaint)\",\n     re.compile(r\"heart failure|\\bchf\\b\", re.I)),\n)\nECG_DYSPNEA = re.compile(r\"dyspn|short(ness)?\\s*of\\s*breath|\\bsob\\b|difficulty breathing\", re.I)\nECG_HF_HISTORY = re.compile(r\"heart failure|\\bchf\\b|hfref|hfpef|cardiomyopathy\", re.I)\nECG_PRACTICE_COMPLAINTS = (\n    (\"syncope, presyncope or dizziness\",\n     re.compile(r\"syncop|faint|passed out|presyncop|near.?syncop|dizz|lighthead|\\bloc\\b\", re.I)),\n    (\"palpitations\", re.compile(r\"palpitat|irregular heart|racing heart|heart racing\", re.I)),\n    (\"shortness of breath\", ECG_DYSPNEA),\n)\nECG_WEAK = re.compile(r\"weak|fatigue|malaise|altered|confus|letharg|ams\\b|mental status|unrespons\", re.I)\nECG_ARRHYTHMIA = re.compile(r\"atrial fib|afib|a-fib|flutter|arrhythm|pacemaker|\\bicd\\b|heart block|svt|\"\n                            r\"ventricular tachy\", re.I)\nECG_DONE = {\"ordered\", \"collected\", \"completed\", \"resulted\", \"done\", \"already_addressed\"}\nECG_CLINICIAN_SOURCE = \"clinician panel rule (Dave, 2026-11-10)\"\nECG_PRACTICE_SOURCE = \"observed ED practice (graph node W6 practice_rule)\"\n\n\ndef _ecg_evidence(sid, implication):\n    return {\"statement_id\": sid, \"quote\": STMTS[sid][\"statement\"], \"implication\": implication}\n\n\ndef _ecg_rule(source, implication):\n    return {\"statement_id\": None, \"quote\": None, \"source\": source, \"implication\": implication}\n\n\ndef w6_ecg_code_decision(node_id: str, case: dict):\n    \"\"\"PY-210: W6 12-lead ECG answered in code from T0 information. Returns None for other nodes.\"\"\"\n    if node_id != \"W6\":\n        return None\n    reply = {\"supporting_evidence\": [], \"opposing_evidence\": [], \"missing_information\": [],\n             \"confidence_pct\": None}\n    status = get_investigation_status(case, \"ecg_12_lead\")\n    if isinstance(status, str) and status.strip().lower() in ECG_DONE:\n        return dict(reply, answer=\"already_addressed\", decided_by=\"code_ecg_already_addressed\")\n    t0 = patient_input(case)\n    complaint = str(t0.get(\"chief_complaint\") or \"\")\n    history = \" \".join(str(x) for x in t0.get(\"comorbidities\") or []) + \" \" + json.dumps(\n        (t0.get(\"prior_history\") or {}).get(\"problem_list\") or [], ensure_ascii=False)\n    support = [_ecg_evidence(sid, f\"Chief complaint suggests {label}: ECG now.\")\n               for sid, label, pattern in ECG_TRIGGERS if pattern.search(complaint)]\n    if (not any(e[\"statement_id\"] == \"hf2022::4_1_1_3\" for e in support)\n            and ECG_DYSPNEA.search(complaint) and ECG_HF_HISTORY.search(history)):\n        support.append(_ecg_evidence(\"hf2022::4_1_1_3\",\n                                     \"Shortness of breath with known heart failure (possible heart failure \"\n                                     \"presentation): ECG now.\"))\n    age = t0.get(\"age\")\n    vitals = t0.get(\"triage_vitals\") or {}\n    sbp, dbp, hr = vitals.get(\"sbp\"), vitals.get(\"dbp\"), vitals.get(\"heart_rate\")\n    map_now = vitals.get(\"map\")\n    if map_now is None and sbp is not None and dbp is not None:\n        map_now = (sbp + 2 * dbp) / 3\n    hypotension = (sbp is not None and sbp < 90) or (map_now is not None and map_now < 65)\n    if age is not None and age >= 65 and hypotension:\n        support.append(_ecg_rule(ECG_CLINICIAN_SOURCE, \"Age 65 or older with hypotension at triage \"\n                                                       \"(systolic < 90 or MAP < 65): ECG at triage.\"))\n    elif hypotension:\n        support.append(_ecg_rule(ECG_PRACTICE_SOURCE, \"Hypotension at triage (systolic < 90 or MAP < 65): ECG now.\"))\n    if not any(e[\"statement_id\"] for e in support):     # practice complaints only when no guideline trigger\n        support += [_ecg_rule(ECG_PRACTICE_SOURCE, f\"Chief complaint of {label}: ECG now.\")\n                    for label, pattern in ECG_PRACTICE_COMPLAINTS if pattern.search(complaint)]\n    if hr is not None and (hr >= 120 or hr < 50):\n        support.append(_ecg_rule(ECG_PRACTICE_SOURCE, f\"Heart rate {hr}/min at triage (>= 120 or < 50): ECG now.\"))\n    if ECG_ARRHYTHMIA.search(history):\n        support.append(_ecg_rule(ECG_PRACTICE_SOURCE, \"Known arrhythmia or pacemaker: ECG now.\"))\n    if age is not None and age >= 65 and ECG_WEAK.search(complaint):\n        support.append(_ecg_rule(ECG_PRACTICE_SOURCE, \"Age 65 or older with weakness, fatigue or confusion: ECG now.\"))\n    if support:\n        return dict(reply, answer=\"recommend\", supporting_evidence=support, decided_by=\"code_ecg_trigger\")\n    missing = []\n    if sbp is None and map_now is None and hr is None:\n        missing.append(\"triage vital signs (blood pressure, heart rate)\")\n    if age is None and ECG_WEAK.search(complaint):\n        missing.append(\"age\")\n    if missing:\n        return dict(reply, answer=\"indeterminate\", decided_by=\"code_ecg_missing_input\",\n                    missing_information=[f\"{m} (needed for the ECG triggers)\" for m in missing])\n    return dict(reply, answer=\"not_indicated\", decided_by=\"code_ecg_no_trigger\",\n                opposing_evidence=[_ecg_rule(None, \"No ECG trigger at T0 (no cardiac, stroke, syncope or \"\n                                                   \"breathing complaint; no hypotension or abnormal heart rate; \"\n                                                   \"no known arrhythmia). Left to the clinician.\")])\n\n\ndef run_case(",
+     "def run_case("
+    ],
+    [
+     "        code_reply = None if missing_evidence else (w1_code_decision(node_id, case)\n                                                    or w6_ecg_code_decision(node_id, case))   # PY-210\n",
+     "        code_reply = None if missing_evidence else w1_code_decision(node_id, case)\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-10",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-211: Agent 4 category (discharge / observation / ward / ICU) from rules + the MultiTask triage model via pipeline/level_of_care.py; Agent 4's model still decides when to decide and writes the reasons; its own category is kept as disposition_llm (clinician review: Mike). No-op unless RADAR_DISPO_MODEL is set",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "from pipeline import risk_floor\nfrom pipeline import level_of_care   # PY-211\n",
+     "from pipeline import risk_floor\n"
+    ],
+    [
+     "        envelope[\"agent4_t0\"] = runners.get(\"A4_T0\", run_agent4_t0.run_case)(t0_payload, client, _args(config, agent=\"A4_T0\"))\n    level_of_care.apply_t0(envelope[\"agent4_t0\"], t0_payload)   # PY-211: no-op unless RADAR_DISPO_MODEL is set\n",
+     "        envelope[\"agent4_t0\"] = runners.get(\"A4_T0\", run_agent4_t0.run_case)(t0_payload, client, _args(config, agent=\"A4_T0\"))\n"
+    ],
+    [
+     "            checkpoint[\"agent4\"] = runners.get(\"A4\", run_agent4.run_case)(agent4_payload, client, _args(config, agent=\"A4\"))\n        level_of_care.apply_checkpoint(checkpoint[\"agent4\"], agent4_payload, envelope.get(\"agent4_t0\"))   # PY-211\n",
+     "            checkpoint[\"agent4\"] = runners.get(\"A4\", run_agent4.run_case)(agent4_payload, client, _args(config, agent=\"A4\"))\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-11",
+   "file": "knowledge/graph/agent2_decision_graph.json",
+   "change": "PY-212: W3 (other source imaging or sampling) and W4 (alternative-diagnosis testing) priority before_ed_disposition instead of this_visit, an explicit time (clinician review: Dave)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "  \"allowed_priorities\": [\n    \"immediate\",\n    \"before_ed_disposition\"\n  ],",
+     "  \"allowed_priorities\": [\n    \"immediate\",\n    \"this_visit\"\n  ],"
+    ],
+    [
+     "\"priority\": \"immediate or before_ed_disposition\",",
+     "\"priority\": \"immediate or this_visit\","
+    ],
+    [
+     "ceptable diagnostic alternative to chest radiography in medical centers\"\n        ],\n        \"stmt_023\": [\n          \"supports source_imaging_or_sampling\",\n          \"rapid evaluation for a specific anatomical diagnosis or infection source requiring emergent source control\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"before_ed_disposition\"",
+     "ceptable diagnostic alternative to chest radiography in medical centers\"\n        ],\n        \"stmt_023\": [\n          \"supports source_imaging_or_sampling\",\n          \"rapid evaluation for a specific anatomical diagnosis or infection source requiring emergent source control\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"this_visit\""
+    ],
+    [
+     "is should not be ruled in or ruled out using a single biomarker or diagnostic test\"\n        ],\n\n        \"stmt_019\": [\n          \"supports alternative_diagnosis_testing\",\n          \"rapid assessment of infectious versus noninfectious causes in possible sepsis without shock\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"before_ed_disposition\"",
+     "is should not be ruled in or ruled out using a single biomarker or diagnostic test\"\n        ],\n\n        \"stmt_019\": [\n          \"supports alternative_diagnosis_testing\",\n          \"rapid assessment of infectious versus noninfectious causes in possible sepsis without shock\"\n        ]\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"this_visit\""
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-11",
+   "file": "agents/run_agent3.py",
+   "change": "PY-213: TX3 start norepinephrine in code when hypotension persists (MAP < 65 now and at the previous reading, or after the 30 mL/kg bolus), SSC statement 11 (clinician review: Dave)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "def tx3_code_decision(node_id, case):\n    \"\"\"PY-213 (Yana, 2026-11-11, clinician review: Dave): TX3 answers \"start\" (norepinephrine) in code when\n    hypotension persists: MAP < 65 at this checkpoint and at the previous reading, or MAP < 65 after the\n    initial 30 mL/kg bolus is recorded as complete (SSC statement 11: fluids, then vasopressors if hypotension\n    persists; one low reading alone is left to the model, PY-207). Otherwise the model answers as before.\"\"\"\n    if node_id != \"TX3\":\n        return None\n    d = lambda x: x if isinstance(x, dict) else {}\n    state = d(d(case.get(\"input\")).get(\"checkpoint_state\"))\n    trend = d(d(state.get(\"vitals_trend\")).get(\"map\"))\n    previous = trend.get(\"previous\") if trend.get(\"previous_time\") != trend.get(\"latest_time\") else None\n    fluid_done = d(d(state.get(\"resuscitation\")).get(\"initial_fluid_30ml_per_kg\")).get(\"completed\")\n    try:\n        map_now = float(d(state.get(\"vitals\")).get(\"map\"))\n        previous = None if previous is None else float(previous)\n    except (TypeError, ValueError):\n        return None\n    if map_now >= 65:\n        return None\n    if fluid_done is True:\n        finding = f\"MAP {map_now:.0f} mm Hg after the initial 30 mL/kg crystalloid bolus\"\n    elif previous is not None and previous < 65:\n        finding = f\"MAP {map_now:.0f} mm Hg, previous reading {previous:.0f} mm Hg (persistent hypotension)\"\n    else:\n        return None\n    sid = \"stmt_011\"\n    age = d(case.get(\"input\")).get(\"age\")\n    note = (\" For age 65 or older SSC statement 14 suggests an initial MAP range of 60-65 mm Hg.\"\n            if isinstance(age, (int, float)) and age >= 65 else \"\")\n    return {\n        \"answer\": \"start\",\n        \"supporting_evidence\": [{\n            \"patient_finding\": finding,\n            \"statement_id\": sid, \"quote_ref\": sid, \"quote\": STMTS[sid][\"statement\"],\n            \"implication\": (\"Hypotension persists: start norepinephrine (peripheral access is acceptable); if the \"\n                            \"30 mL/kg bolus is not yet complete, give it at the same time (code rule).\" + note),\n            \"quote_source\": \"deterministic_statement_lookup\"}],\n        \"opposing_evidence\": [],\n        \"missing_information\": [] if fluid_done is True else [\"volume of IV fluid given so far\"],\n        \"decided_by\": \"code_persistent_hypotension\",\n    }\n\n\ndef run_case(\n",
+     "def run_case(\n"
+    ],
+    [
+     "        code_reply = tx1_code_decision(node_id, case) or tx3_code_decision(node_id, case)   # PY-213\n",
+     "        code_reply = tx1_code_decision(node_id, case)\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-11",
+   "file": "knowledge/graph/agent2_decision_graph.json",
+   "change": "PY-214: new code-decided nodes W7 bedside cardiac/IVC ultrasound (SSC statement 49 + clinician rule) and W8 aortic imaging for AAA (clinician rule); W4 rule names PE and CT pulmonary angiography (clinician review: Mike)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\"All ten workup nodes are evaluated",
+     "\"All eight workup nodes are evaluated"
+    ],
+    [
+     "    \"ecg_12_lead\",\n    \"pocus_cardiac_ivc\",\n    \"aortic_imaging\"\n  ],",
+     "    \"ecg_12_lead\"\n  ],"
+    ],
+    [
+     "      \"transitions\": {\n        \"recommend\": \"W7\",\n        \"already_addressed\": \"W7\",\n        \"not_indicated\": \"W7\",\n        \"indeterminate\": \"W7\"\n      },\n\n      \"decided_in_code\": true,\n\n      \"scope\": [\n        \"acs2025::3_1_2_1\",",
+     "      \"transitions\": {\n        \"recommend\": \"WORKUP_COMPLETE\",\n        \"already_addressed\": \"WORKUP_COMPLETE\",\n        \"not_indicated\": \"WORKUP_COMPLETE\",\n        \"indeterminate\": \"WORKUP_COMPLETE\"\n      },\n\n      \"decided_in_code\": true,\n\n      \"scope\": [\n        \"acs2025::3_1_2_1\","
+    ],
+    [
+     "        \"Otherwise return not_indicated: no trigger is met and the decision is left to the clinician.\"\n      ]\n    },\n\n    \"W7\": {\n      \"title\": \"Bedside ultrasound of the heart and inferior vena cava\",\n\n      \"question\": \"Based only on information available at T0, should bedside ultrasound of the heart and inferior vena cava be done now to assess volume status and cardiac function?\",\n\n      \"item\": \"pocus_cardiac_ivc\",\n\n      \"allowed_answers\": [\n        \"recommend\",\n        \"already_addressed\",\n        \"not_indicated\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"recommend\": \"W8\",\n        \"already_addressed\": \"W8\",\n        \"not_indicated\": \"W8\",\n        \"indeterminate\": \"W8\"\n      },\n\n      \"decided_in_code\": true,\n\n      \"scope\": [\n        \"stmt_049\"\n      ],\n\n      \"scope_source\": \"Added 2026-11-11 (PY-214, approved by Yana) after clinician review (Mike). Decided in code, no model call.\",\n\n      \"scope_provenance\": {\n        \"stmt_049\": [\"SSC 2026\", \"For adults with sepsis or septic shock, we “suggest” using dynamic measures to guide fluid resuscitation over physical examination or static measures alone.\"]\n      },\n\n      \"clinician_rule\": {\n        \"source\": \"Clinician panel review (Mike Puskarich), 2026-11-10, free text in his review result for the example case: \\\"Cardiac and IVC ultrasound to assess fluid status ... I would consider a CTA to evaluate for PE, also would want to assess his aorta for possible AAA\\\"\",\n        \"rule\": \"Hypotension at triage (systolic blood pressure < 90 mm Hg or MAP < 65 mm Hg) or an Agent 1 shock concern: bedside cardiac and IVC ultrasound now to assess volume status and cardiac function.\"\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"immediate\"\n        },\n\n        \"already_addressed\": {\n          \"recommended\": false,\n          \"already_addressed\": true,\n          \"priority\": null\n        },\n\n        \"not_indicated\": {\n          \"recommended\": false,\n          \"already_addressed\": false,\n          \"priority\": null\n        },\n\n        \"indeterminate\": {\n          \"recommended\": null,\n          \"already_addressed\": null,\n          \"priority\": null\n        }\n      },\n\n      \"rules\": [\n        \"Decided in code from T0 information only; no model call.\",\n        \"Return recommend (immediate) when systolic blood pressure < 90 mm Hg or MAP < 65 mm Hg at triage, or when Agent 1 reports a shock concern.\",\n        \"Return already_addressed when bedside ultrasound is already done at T0.\",\n        \"Return indeterminate when the triage blood pressure is unknown and Agent 1 reports no shock concern.\",\n        \"Otherwise return not_indicated: no hypotension or shock concern; left to the clinician.\"\n      ]\n    },\n\n    \"W8\": {\n      \"title\": \"Aortic imaging for abdominal aortic aneurysm\",\n\n      \"question\": \"Based only on information available at T0, should the abdominal aorta be imaged now (bedside ultrasound, or CT if unstable findings persist) to look for an abdominal aortic aneurysm?\",\n\n      \"item\": \"aortic_imaging\",\n\n      \"allowed_answers\": [\n        \"recommend\",\n        \"already_addressed\",\n        \"not_indicated\",\n        \"indeterminate\"\n      ],\n\n      \"transitions\": {\n        \"recommend\": \"WORKUP_COMPLETE\",\n        \"already_addressed\": \"WORKUP_COMPLETE\",\n        \"not_indicated\": \"WORKUP_COMPLETE\",\n        \"indeterminate\": \"WORKUP_COMPLETE\"\n      },\n\n      \"decided_in_code\": true,\n\n      \"scope\": [],\n\n      \"scope_source\": \"Added 2026-11-11 (PY-214, approved by Yana) after clinician review (Mike). Decided in code, no model call. No guideline in the knowledge graph covers abdominal aortic aneurysm; the trigger is the clinician panel rule.\",\n\n      \"scope_provenance\": {},\n\n      \"clinician_rule\": {\n        \"source\": \"Clinician panel review (Mike Puskarich), 2026-11-10, free text in his review result for the example case: \\\"Cardiac and IVC ultrasound to assess fluid status ... I would consider a CTA to evaluate for PE, also would want to assess his aorta for possible AAA\\\"\",\n        \"rule\": \"Age 60 or older with hypotension at triage (systolic blood pressure < 90 mm Hg or MAP < 65 mm Hg) and syncope, presyncope or dizziness, or abdominal, back or flank pain: image the abdominal aorta now.\"\n      },\n\n      \"decision_mapping\": {\n        \"recommend\": {\n          \"recommended\": true,\n          \"already_addressed\": false,\n          \"priority\": \"immediate\"\n        },\n\n        \"already_addressed\": {\n          \"recommended\": false,\n          \"already_addressed\": true,\n          \"priority\": null\n        },\n\n        \"not_indicated\": {\n          \"recommended\": false,\n          \"already_addressed\": false,\n          \"priority\": null\n        },\n\n        \"indeterminate\": {\n          \"recommended\": null,\n          \"already_addressed\": null,\n          \"priority\": null\n        }\n      },\n\n      \"rules\": [\n        \"Decided in code from T0 information only; no model call.\",\n        \"Return recommend (immediate) for the clinician panel rule in clinician_rule.\",\n        \"Return already_addressed when aortic imaging is already done at T0.\",\n        \"Return indeterminate when the age or triage blood pressure needed for the rule is unknown and the complaint matches.\",\n        \"Otherwise return not_indicated: left to the clinician.\"\n      ]\n    }\n  },\n\n  \"terminals\": {",
+     "        \"Otherwise return not_indicated: no trigger is met and the decision is left to the clinician.\"\n      ]\n    }\n  },\n\n  \"terminals\": {"
+    ],
+    [
+     "\"All ten Agent 2 workup categories have been evaluated. The final workup plan is assembled from the accumulated W1, W2, W5, W3a, W3b, W3, W4, W6, W7 and W8 decisions.\"",
+     "\"All eight Agent 2 workup categories have been evaluated. The final workup plan is assembled from the accumulated W1, W2, W5, W3a, W3b, W3, W4 and W6 decisions.\""
+    ],
+    [
+     "only the ten Agent 2 workup categories",
+     "only the eight Agent 2 workup categories"
+    ],
+    [
+     "      \"W4\",\n      \"W6\",\n      \"W7\",\n      \"W8\"\n    ],",
+     "      \"W4\",\n      \"W6\"\n    ],"
+    ],
+    [
+     "\"W1, W2, W5, W3a, W3b, W3, W4, W6, W7, and W8 have each produced a valid response.\"",
+     "\"W1, W2, W5, W3a, W3b, W3, W4, and W6 have each produced a valid response.\""
+    ],
+    [
+     "        \"Pulmonary embolism is an important alternative when hypotension, syncope or shortness of breath has no clear infectious source; the scoped PE recommendations then support CT pulmonary angiography (clinician review: Mike, PY-214).\",\n        \"Return already_addressed when relevant alternative-diagnosis evaluation is already ordered or performed before or at T0.\",",
+     "        \"Return already_addressed when relevant alternative-diagnosis evaluation is already ordered or performed before or at T0.\","
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-11",
+   "file": "agents/run_agent2.py",
+   "change": "PY-214: W7/W8 code decision (w78_code_decision); no model call",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "# PY-214 (Yana, 2026-11-11, clinician review: Mike): W7 bedside cardiac/IVC ultrasound and W8 aortic imaging,\n# decided in code from T0 information. W7: SSC statement 49 (dynamic measures to guide fluids) + Mike;\n# W8: Mike only (no guideline in the knowledge graph covers abdominal aortic aneurysm).\nPOCUS_DONE = ECG_DONE\nAAA_COMPLAINT = re.compile(r\"syncop|faint|passed out|presyncop|near.?syncop|dizz|lighthead|abd|belly|back pain|\"\n                           r\"flank|\\bloc\\b\", re.I)\nMIKE_SOURCE = \"clinician panel rule (Mike, 2026-11-10)\"\n\n\ndef _t0_hypotension(t0):\n    v = t0.get(\"triage_vitals\") or {}\n    sbp, dbp, m = v.get(\"sbp\"), v.get(\"dbp\"), v.get(\"map\")\n    if m is None and sbp is not None and dbp is not None:\n        m = (sbp + 2 * dbp) / 3\n    if (sbp is not None and sbp < 90) or (m is not None and m < 65):\n        return True, m, sbp\n    if sbp is None and m is None:\n        return None, m, sbp\n    return False, m, sbp\n\n\ndef w78_code_decision(node_id: str, case: dict):\n    \"\"\"PY-214: W7 / W8 answered in code. Returns None for other nodes.\"\"\"\n    if node_id not in (\"W7\", \"W8\"):\n        return None\n    item = \"pocus_cardiac_ivc\" if node_id == \"W7\" else \"aortic_imaging\"\n    reply = {\"supporting_evidence\": [], \"opposing_evidence\": [], \"missing_information\": [], \"confidence_pct\": None}\n    status = get_investigation_status(case, item)\n    if isinstance(status, str) and status.strip().lower() in POCUS_DONE:\n        return dict(reply, answer=\"already_addressed\", decided_by=\"code_already_addressed\")\n    t0 = patient_input(case)\n    hypo, m, sbp = _t0_hypotension(t0)\n    bp = f\"systolic {sbp}\" if sbp is not None else \"\"\n    bp += (\", \" if bp and m is not None else \"\") + (f\"MAP {m:.0f}\" if m is not None else \"\")\n    if node_id == \"W7\":\n        shock = (case.get(\"agent1_context\") or {}).get(\"shock_concern\") not in (None, False, \"no\")\n        if hypo or shock:\n            finding = f\"Hypotension at triage ({bp})\" if hypo else \"Agent 1 shock concern\"\n            return dict(reply, answer=\"recommend\", decided_by=\"code_hypotension_or_shock\", supporting_evidence=[\n                {\"statement_id\": \"stmt_049\", \"quote\": STMTS[\"stmt_049\"][\"statement\"],\n                 \"implication\": f\"{finding}: bedside cardiac and IVC ultrasound now to assess volume status and \"\n                                \"cardiac function and guide fluids.\"},\n                {\"statement_id\": None, \"quote\": None, \"source\": MIKE_SOURCE,\n                 \"implication\": \"Cardiac and IVC ultrasound to assess fluid status.\"}])\n        if hypo is None:\n            return dict(reply, answer=\"indeterminate\", decided_by=\"code_missing_input\",\n                        missing_information=[\"triage blood pressure (needed for the ultrasound trigger)\"])\n        return dict(reply, answer=\"not_indicated\", decided_by=\"code_no_trigger\")\n    complaint = str(t0.get(\"chief_complaint\") or \"\")\n    age = t0.get(\"age\")\n    if not AAA_COMPLAINT.search(complaint):\n        return dict(reply, answer=\"not_indicated\", decided_by=\"code_no_trigger\")\n    if age is None or hypo is None:\n        return dict(reply, answer=\"indeterminate\", decided_by=\"code_missing_input\",\n                    missing_information=[x for x, miss in ((\"age\", age is None), (\"triage blood pressure\", hypo is None))\n                                         if miss])\n    if age >= 60 and hypo:\n        return dict(reply, answer=\"recommend\", decided_by=\"code_clinician_rule\", supporting_evidence=[\n            {\"statement_id\": None, \"quote\": None, \"source\": MIKE_SOURCE,\n             \"implication\": f\"Age {age} with hypotension at triage ({bp}) and a complaint of syncope, dizziness or \"\n                            \"abdominal/back/flank pain: image the abdominal aorta now (bedside ultrasound) for a \"\n                            \"possible abdominal aortic aneurysm.\"}])\n    return dict(reply, answer=\"not_indicated\", decided_by=\"code_no_trigger\")\n\n\ndef run_case(",
+     "def run_case("
+    ],
+    [
+     "                                                    or w6_ecg_code_decision(node_id, case)    # PY-210\n                                                    or w78_code_decision(node_id, case))      # PY-214\n",
+     "                                                    or w6_ecg_code_decision(node_id, case))   # PY-210\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-11",
+   "file": "agents/run_agent2.py",
+   "change": "PY-215: a statement id written with a spurious 'stmt_' prefix is mapped to the in-scope id before validation (Haiku, 20-case run); the written id is kept",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "def normalize_statement_ids(candidate, node):\n    \"\"\"PY-215 (Yana, 2026-11-11): the model sometimes writes \"stmt_\" in front of a non-SSC statement id\n    (e.g. \"stmt_nice_ng253_1_11_2\"). When the id without that prefix is in this node's scope, use it and keep\n    what was written in statement_id_as_written. Any other id is left for V2 to reject.\"\"\"\n    if not isinstance(candidate, dict):\n        return candidate\n    scope = set(node.get(\"scope\") or [])\n    for field in (\"supporting_evidence\", \"opposing_evidence\"):\n        for ev in candidate.get(field) or []:\n            sid = ev.get(\"statement_id\") if isinstance(ev, dict) else None\n            if isinstance(sid, str) and sid not in scope and sid.startswith(\"stmt_\") and sid[5:] in scope:\n                ev[\"statement_id_as_written\"] = sid\n                ev[\"statement_id\"] = sid[5:]\n    return candidate\n\n\ndef validate(reply: dict, node: dict, materials_text: str):",
+     "def validate(reply: dict, node: dict, materials_text: str):"
+    ],
+    [
+     "            candidate = normalize_statement_ids(parse_json(raw), node)   # PY-215\n",
+     "            candidate = parse_json(raw)\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-21",
+   "file": "agents/run_agent1.py",
+   "change": "PY-217_sheldon: Distinct, time-qualified MAP observations for PY-207 confirmation; no threshold or routing change",
+   "approved_by": "Sheldon (engineering task, 2026-11-21)",
+   "pairs": [
+    [
+     "from agents.agent1_fact_consistency import fact_consistency_checks\nfrom common.integration_schema import _time_key, strip_inference_forbidden\n",
+     "from agents.agent1_fact_consistency import fact_consistency_checks\nfrom common.integration_schema import strip_inference_forbidden\n"
+    ],
+    [
+     "from common.confidence import check_and_label\nfrom pipeline.event_visibility import event_visible_at\n",
+     "from common.confidence import check_and_label\n"
+    ],
+    [
+     "    \"\"\"PY-207: how a MAP < 65 at this decision time is supported.\n    A repeat requires a distinct, earlier MAP measurement visible at this cutoff.\n    The existing lactate evidence and thresholds are unchanged.\"\"\"\n",
+     "    \"\"\"PY-207: how a MAP < 65 at this decision time is supported.\n    confirmed_repeat_map: the previous visible MAP was also < 65; confirmed_lactate: a resulted lactate\n    >= 2 mmol/L is visible; otherwise unconfirmed_single_reading (always at T0, where only triage exists).\"\"\"\n"
+    ],
+    [
+     "        return \"unconfirmed_single_reading\"\n    inp = case.get(\"input\") or {}\n    state = inp.get(\"checkpoint_state\") or {}\n    trend = state.get(\"vitals_trend\")\n    item = trend.get(\"map\") if isinstance(trend, dict) else None\n    item = item if isinstance(item, dict) else {}\n    latest = (state.get(\"vitals_metadata\") or {}).get(\"map\", {\"measurement_time\": item.get(\"latest_time\")})\n    cutoff = information_cutoff_for(case, decision_time)\n    if isinstance(latest, dict) and event_visible_at(latest, \"measurement_time\", cutoff):\n        latest_key = _time_key(latest[\"measurement_time\"])\n\n        def is_earlier_measurement(observation):\n            return (event_visible_at(observation, \"measurement_time\", cutoff)\n                    and _time_key(observation[\"measurement_time\"])[1] < latest_key[1])\n\n        previous = item.get(\"previous\")\n        if ((item.get(\"n\") or 0) >= 2 and isinstance(previous, (int, float)) and previous < 65\n                and _time_key(item.get(\"latest_time\")) == latest_key\n                and item.get(\"latest\") == (state.get(\"vitals\") or {}).get(\"map\")\n                and is_earlier_measurement({\"measurement_time\": item.get(\"previous_time\")})):\n            return \"confirmed_repeat_map\"\n\n        context = inp.get(\"presentation_context\") or {}\n        tv = inp.get(\"triage_vitals\") or context.get(\"triage_vitals\") or {}\n        triage_time = (inp.get(\"t0_time\", case.get(\"t0_time\")) if inp.get(\"triage_vitals\")\n                       else context.get(\"as_of_time\"))\n        triage = {\"measurement_time\": triage_time, **tv}\n        tmap, sbp, dbp = tv.get(\"map\"), tv.get(\"sbp\"), tv.get(\"dbp\")\n        if not isinstance(tmap, (int, float)) and isinstance(sbp, (int, float)) and isinstance(dbp, (int, float)):\n            tmap = (sbp + 2 * dbp) / 3\n        if isinstance(tmap, (int, float)) and tmap < 65 and is_earlier_measurement(triage):\n            return \"confirmed_repeat_map\"\n",
+     "        return \"unconfirmed_single_reading\"\n    state = (case.get(\"input\") or {}).get(\"checkpoint_state\") or {}\n    trend = state.get(\"vitals_trend\") if isinstance(state, dict) else None\n    item = trend.get(\"map\") if isinstance(trend, dict) else None\n    if isinstance(item, dict) and (item.get(\"n\") or 0) >= 2 and isinstance(item.get(\"previous\"), (int, float)) \\\n            and item[\"previous\"] < 65:\n        return \"confirmed_repeat_map\"\n    tv = ((case.get(\"input\") or {}).get(\"triage_vitals\") or {})\n    tmap = tv.get(\"map\")\n    if not isinstance(tmap, (int, float)) and isinstance(tv.get(\"sbp\"), (int, float)) and isinstance(tv.get(\"dbp\"), (int, float)):\n        tmap = (tv[\"sbp\"] + 2 * tv[\"dbp\"]) / 3\n    if isinstance(tmap, (int, float)) and tmap < 65:\n        return \"confirmed_repeat_map\"\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-12-01",
+   "file": "agents/run_agent3.py",
+   "change": "PY-218: antimicrobial timing (TX1) by patient group behind --tx1-subgroups",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\ndef _tx1_reply(answer, sid, finding, implication, decided_by, missing=None, review=False):\n    reply = {\n        \"answer\": answer,\n        \"supporting_evidence\": [{\n            \"patient_finding\": finding, \"statement_id\": sid, \"quote_ref\": sid, \"quote\": STMTS[sid][\"statement\"],\n            \"implication\": implication, \"quote_source\": \"deterministic_statement_lookup\"}],\n        \"opposing_evidence\": [],\n        \"missing_information\": list(missing or []),\n        \"decided_by\": decided_by,\n    }\n    if review:\n        reply[\"clinician_review\"] = True\n    return reply\n\n\ndef tx1_subgroup_decision(case):\n    \"\"\"PY-218 (Yana, 2026-12-01): antimicrobial timing by patient group, recomputed at every checkpoint from\n    Agent 1's latest result (tier after the risk-model assistant, shock concern, R1 infection evidence, R3\n    alternative ranking). Returns None only for shock concern with R1 \"no\" and no alternative judged more\n    likely, which the model still answers.\n      shock concern, infection not excluded (R1 yes / indeterminate)      -> within 1 h        (stmt_016)\n      shock concern, R1 no, alternative judged more likely                 -> defer, clinician review (stmt_019)\n      probable / definite without shock                                    -> within 1 h        (stmt_017)\n      possible without shock, R1 yes                                       -> within 3 h        (stmt_018)\n      possible without shock, R1 indeterminate / no                        -> defer, reassess   (stmt_018)\n      unlikely without shock                                               -> defer and monitor (stmt_020)\"\"\"\n    inp = case.get(\"input\") or {}\n    a1 = inp.get(\"agent1_result\") or {}\n    infection = inp.get(\"agent1_infection_evidence\")\n    tier = a1.get(\"tier\")\n    shock = a1.get(\"shock_concern\") not in (False, None, \"no\")\n    alt_more = case.get(\"agent1_alternative_rank\") == \"alternative_more_likely\"\n    if shock and infection in (\"yes\", \"indeterminate\") and not (alt_more and infection != \"yes\"):\n        return _tx1_reply(\"within_1h\", \"stmt_016\", f\"Agent 1 shock concern; evidence to suspect infection (R1) = {infection}\",\n                          \"Possible septic shock: antimicrobials immediately, ideally within 1 h (code rule, PY-218).\",\n                          \"code_group_shock\")\n    if shock and infection == \"no\" and alt_more:\n        return _tx1_reply(\"defer_and_monitor\", \"stmt_019\",\n                          \"Agent 1 shock concern; no evidence to suspect infection (R1 = no); a non-infectious \"\n                          \"alternative judged more likely (R3)\",\n                          \"Treat the likely non-infectious cause of shock now; empirical antimicrobials are deferred \"\n                          \"and the decision is flagged for the clinician (code rule, PY-218).\",\n                          \"code_group_shock_noninfectious\", review=True)\n    if shock:\n        return None\n    if tier in (\"probable_sepsis\", \"definite_sepsis\"):\n        return _tx1_reply(\"within_1h\", \"stmt_017\", f\"Agent 1 tier {tier} without shock\",\n                          \"Probable or definite sepsis: antimicrobials immediately, ideally within 1 h (code rule, PY-218).\",\n                          \"code_group_probable\")\n    if tier == \"possible_sepsis\" and infection == \"yes\":\n        return _tx1_reply(\"within_3h\", \"stmt_018\", \"Agent 1 tier possible_sepsis without shock; R1 = yes\",\n                          \"Possible sepsis with concern for infection: antimicrobials within 3 h if concern persists \"\n                          \"after rapid investigation (code rule, PY-218).\", \"code_group_possible_infection\")\n    if tier == \"possible_sepsis\":\n        return _tx1_reply(\"defer_and_monitor\", \"stmt_018\",\n                          f\"Agent 1 tier possible_sepsis without shock; R1 = {infection!r}, not yes\",\n                          \"Concern for infection is not established; continue rapid investigation and reassess at \"\n                          \"the next checkpoint (code rule, PY-218).\", \"code_group_possible_no_infection_evidence\",\n                          missing=[\"evidence that infection is the suspected cause (Agent 1 R1)\"])\n    if tier == \"unlikely_sepsis\":\n        return _tx1_reply(\"defer_and_monitor\", \"stmt_020\", \"Agent 1 tier unlikely_sepsis without shock\",\n                          \"Low likelihood of sepsis without shock: defer antimicrobials while monitoring closely \"\n                          \"(code rule, PY-218).\", \"code_group_unlikely\")\n    return None\n\n\n",
+     "\n"
+    ],
+    [
+     "    infection persists\"; R1 is that concern. Otherwise the model answers TX1 as before.\"\"\"\n    if node_id == \"TX1\" and case.get(\"tx1_policy\") == \"subgroups\":   # PY-218\n        reply = tx1_subgroup_decision(case)\n        if reply is not None:\n            return reply\n",
+     "    infection persists\"; R1 is that concern. Otherwise the model answers TX1 as before.\"\"\"\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-12-01",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-218: reassessment after the disposition (--reassess-after-decision), risk-model assistant (--risk-assist), TX1 policy flag",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "    agent_models: dict | None = None,\n    risk_assist: bool = False,\n    reassess_after_decision: bool = False,\n    tx1_subgroups: bool = False,\n",
+     "    agent_models: dict | None = None,\n"
+    ],
+    [
+     "        agent_models=dict(agent_models or {}),\n        risk_assist=risk_assist,\n        reassess_after_decision=reassess_after_decision,\n        tx1_subgroups=tx1_subgroups,\n",
+     "        agent_models=dict(agent_models or {}),\n"
+    ],
+    [
+     "    )\n\n\ndef _reassessing(config, journey, waiting_replay) -> bool:\n    \"\"\"PY-218 (Yana, 2026-12-01): the disposition is advice; after it is given, Agent 1 and Agent 3 keep\n    reassessing at every later checkpoint with new results, and Agent 4 only checks for ICU escalation in code.\"\"\"\n    return bool(getattr(config, \"reassess_after_decision\", False)) and journey is None and waiting_replay is None\n\n\ndef _alternative_rank(a1_run) -> str | None:\n    for step in (a1_run or {}).get(\"trace\") or []:\n        if isinstance(step, dict) and step.get(\"node\") in (\"R3a\", \"R3b\"):\n            return step.get(\"answer\")\n    return None\n",
+     "    )\n"
+    ],
+    [
+     "        envelope[\"agent1_t0\"] = runners.get(\"A1\", run_agent1.run_case)(a1_t0_case, client, _args(config, \"T0\", \"A1\"))\n    risk_floor.apply(envelope[\"agent1_t0\"], case, 0.0, assist=getattr(config, \"risk_assist\", False))   # PY-191, PY-218: no-op unless RADAR_RISK_MODEL is set\n",
+     "        envelope[\"agent1_t0\"] = runners.get(\"A1\", run_agent1.run_case)(a1_t0_case, client, _args(config, \"T0\", \"A1\"))\n    risk_floor.apply(envelope[\"agent1_t0\"], case, 0.0)   # PY-191: no-op unless RADAR_RISK_MODEL is set\n"
+    ],
+    [
+     "        envelope[\"disposition_checkpoint\"] = \"T0\"\n        if not ward_watch and not _reassessing(config, journey, waiting_replay):\n",
+     "        envelope[\"disposition_checkpoint\"] = \"T0\"\n        if not ward_watch:\n"
+    ],
+    [
+     "            return _stop(envelope, \"complete\", \"agent4_t0\", \"T0 ward kept; no checkpoint to watch\")\n        if envelope[\"final_simulated_disposition\"] is not None:   # PY-218: T0 decision kept as advice\n            return _stop(envelope, \"complete\", \"agent4_t0\", \"first valid T0 disposition; no checkpoint to reassess\")\n",
+     "            return _stop(envelope, \"complete\", \"agent4_t0\", \"T0 ward kept; no checkpoint to watch\")\n"
+    ],
+    [
+     "            return _stop(envelope, \"complete\", \"agent4_t0\", \"T0 ward kept; no valid checkpoint plan to watch\")\n        if envelope[\"final_simulated_disposition\"] is not None:   # PY-218\n            return _stop(envelope, \"complete\", \"agent4_t0\", \"first valid T0 disposition; no valid checkpoint plan\")\n",
+     "            return _stop(envelope, \"complete\", \"agent4_t0\", \"T0 ward kept; no valid checkpoint plan to watch\")\n"
+    ],
+    [
+     "    primary_result = None\n    reassessing = _reassessing(config, journey, waiting_replay)\n    decided = reassessing and envelope[\"final_simulated_disposition\"] is not None\n    if reassessing:\n        envelope[\"reassess_after_decision\"] = {\"decided_at\": envelope.get(\"disposition_checkpoint\"),\n                                               \"escalated_to_icu_at\": None}\n",
+     "    primary_result = None\n"
+    ],
+    [
+     "        checkpoint[\"patient_state\"] = state\n        if (ward_watch and getattr(config, \"observation_watch\", False) and not reassessing\n",
+     "        checkpoint[\"patient_state\"] = state\n        if (ward_watch and getattr(config, \"observation_watch\", False)\n"
+    ],
+    [
+     "            )\n        risk_floor.apply(checkpoint[\"agent1_reassessment\"], case, cutoff, assist=getattr(config, \"risk_assist\", False))   # PY-191, PY-218\n",
+     "            )\n        risk_floor.apply(checkpoint[\"agent1_reassessment\"], case, cutoff)   # PY-191\n"
+    ],
+    [
+     "        }\n        if getattr(config, \"tx1_subgroups\", False):   # PY-218: outside \"input\", so model prompts are unchanged\n            a3_case[\"tx1_policy\"] = \"subgroups\"\n            a3_case[\"agent1_alternative_rank\"] = _alternative_rank(checkpoint[\"agent1_reassessment\"])\n",
+     "        }\n"
+    ],
+    [
+     "        )\n        if decided:\n            # PY-218: after the disposition, Agent 4 runs only its deterministic ICU check (no model call)\n            safety = evaluate_icu_triggers(run_agent4.normalize_payload({\n                \"case_id\": case_id, \"checkpoint_id\": checkpoint_id, \"information_cutoff\": cutoff,\n                \"patient_state\": copy.deepcopy(strip_inference_forbidden(state))}))\n            checkpoint[\"checkpoint_status\"] = \"processed_after_decision\"\n            checkpoint[\"after_decision_icu_check\"] = {\"icu\": bool(safety[\"icu\"]),\n                                                      \"triggers\": [t.get(\"id\") for t in safety[\"triggers\"]]}\n            checkpoint[\"stop_reason\"] = None\n            envelope[\"checkpoints\"].append(checkpoint)\n            if safety[\"icu\"] and envelope[\"final_simulated_disposition\"] != \"ICU\":\n                envelope[\"final_simulated_disposition\"] = \"ICU\"\n                envelope[\"disposition_checkpoint\"] = checkpoint_id\n                envelope[\"reassess_after_decision\"][\"escalated_to_icu_at\"] = checkpoint_id\n                if envelope.get(\"ward_watch\"):\n                    envelope[\"ward_watch\"][\"escalated_to_icu_at\"] = checkpoint_id\n            previous_agent1 = checkpoint[\"agent1_reassessment\"]\n            previous_decision_time = checkpoint_id\n            continue\n",
+     "        )\n"
+    ],
+    [
+     "                checkpoint[\"stop_reason\"] = \"escalated from T0 ward to ICU\"\n                if reassessing:\n                    decided = True\n                    continue\n",
+     "                checkpoint[\"stop_reason\"] = \"escalated from T0 ward to ICU\"\n"
+    ],
+    [
+     "            if (config.replay_mode == \"until_decision\" and result.get(\"disposition\") == \"observation\"\n                    and getattr(config, \"observation_watch\", False) and not reassessing\n",
+     "            if (config.replay_mode == \"until_decision\" and result.get(\"disposition\") == \"observation\"\n                    and getattr(config, \"observation_watch\", False)\n"
+    ],
+    [
+     "                    and config.replay_mode == \"until_decision\" and getattr(config, \"observation_watch\", False)\n                    and not reassessing and journey is None and waiting_replay is None):\n",
+     "                    and config.replay_mode == \"until_decision\" and getattr(config, \"observation_watch\", False)\n                    and journey is None and waiting_replay is None):\n"
+    ],
+    [
+     "                checkpoint[\"ward_watch_note\"] = \"ward: later checkpoints can only escalate to ICU\"\n                continue\n            if reassessing:\n                # PY-218: the disposition is advice; keep reassessing at the later checkpoints\n                decided = True\n                envelope[\"reassess_after_decision\"][\"decided_at\"] = envelope[\"disposition_checkpoint\"]\n",
+     "                checkpoint[\"ward_watch_note\"] = \"ward: later checkpoints can only escalate to ICU\"\n"
+    ],
+    [
+     "                     f\"{at} ward escalated to ICU at {esc}\" if esc else f\"{at} ward kept after watching all checkpoints\")\n    if envelope[\"final_simulated_disposition\"] is not None and envelope.get(\"reassess_after_decision\"):\n        esc = envelope[\"reassess_after_decision\"].get(\"escalated_to_icu_at\")\n        return _stop(envelope, \"complete\", envelope[\"disposition_checkpoint\"],\n                     \"disposition kept as advice; reassessed to the last checkpoint\"\n                     + (f\"; escalated to ICU at {esc}\" if esc else \"\"))\n",
+     "                     f\"{at} ward escalated to ICU at {esc}\" if esc else f\"{at} ward kept after watching all checkpoints\")\n"
+    ],
+    [
+     "    parser.add_argument(\"--consistency-temperature\", type=float, default=1.0)\n    parser.add_argument(\"--risk-assist\", action=\"store_true\",\n                        help=\"PY-218: the risk model also raises to probable (score >= 0.7) and lowers possible to unlikely\")\n    parser.add_argument(\"--reassess-after-decision\", action=\"store_true\",\n                        help=\"PY-218: after the disposition, Agent 1 and Agent 3 keep reassessing at later checkpoints\")\n    parser.add_argument(\"--tx1-subgroups\", action=\"store_true\",\n                        help=\"PY-218: antimicrobial timing (TX1) decided in code by patient group\")\n",
+     "    parser.add_argument(\"--consistency-temperature\", type=float, default=1.0)\n"
+    ],
+    [
+     "        agent_models=dict(item.split(\"=\", 1) for item in args.agent_model),\n        risk_assist=args.risk_assist,\n        reassess_after_decision=args.reassess_after_decision,\n        tx1_subgroups=args.tx1_subgroups,\n",
+     "        agent_models=dict(item.split(\"=\", 1) for item in args.agent_model),\n"
+    ],
+    [
+     "            \"downstream_context\": args.downstream_context,\n            \"py218\": {\"risk_assist\": args.risk_assist, \"reassess_after_decision\": args.reassess_after_decision,\n                      \"tx1_subgroups\": args.tx1_subgroups},\n",
+     "            \"downstream_context\": args.downstream_context,\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-12-01",
+   "file": "agents/run_agent3.py",
+   "change": "PY-219: unconfirmed shock concern with R1 indeterminate and structured Sepsis-3 risk < 0.2 -> defer antimicrobials with clinician review (--tx1-subgroups)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "\nSHOCK_LOW_RISK = 0.2   # PY-219: chosen by Yana on the 600 development visits\n\n\n",
+     "\n"
+    ],
+    [
+     "    likely, which the model still answers.\n      shock concern not confirmed, R1 indeterminate, risk < 0.2 (PY-219) -> defer, clinician review (stmt_019)\n",
+     "    likely, which the model still answers.\n"
+    ],
+    [
+     "    alt_more = case.get(\"agent1_alternative_rank\") == \"alternative_more_likely\"\n    score = (a1.get(\"risk_floor\") or {}).get(\"score\")\n    confirmed = a1.get(\"shock_confirmation\") in (\"confirmed_repeat_map\", \"confirmed_lactate\")\n    if (shock and infection == \"indeterminate\" and not confirmed and isinstance(score, (int, float))\n            and score < SHOCK_LOW_RISK):\n        # PY-219 (Yana, 2026-12-01): shock concern without established infection and a low structured\n        # Sepsis-3 risk; a confirmed hypotension (repeat MAP < 65 or lactate >= 2) keeps the 1 h rule\n        return _tx1_reply(\"defer_and_monitor\", \"stmt_019\",\n                          f\"Agent 1 shock concern not confirmed; evidence to suspect infection (R1) indeterminate; \"\n                          f\"structured Sepsis-3 risk {score:.2f} (< {SHOCK_LOW_RISK})\",\n                          \"Possible non-infectious shock: repeat the blood pressure and treat the cause now; assess \"\n                          \"infectious vs non-infectious causes rapidly and decide on antimicrobials at the next \"\n                          \"checkpoint (code rule, PY-219).\", \"code_group_shock_low_sepsis_risk\",\n                          missing=[\"repeat blood pressure\", \"lactate\", \"evidence of an infectious source\"], review=True)\n",
+     "    alt_more = case.get(\"agent1_alternative_rank\") == \"alternative_more_likely\"\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-12-01",
+   "file": "agents/run_agent3.py",
+   "change": "PY-220: low structured likelihood of infection (< 0.3), shock not confirmed, shock concern or possible -> defer antimicrobials (--tx1-subgroups)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "SHOCK_LOW_RISK = 0.2   # PY-219: chosen by Yana on the 600 development visits\nINFECTION_LOW = 0.3    # PY-220: suspected-infection model; read off the 600 development visits\n",
+     "SHOCK_LOW_RISK = 0.2   # PY-219: chosen by Yana on the 600 development visits\n"
+    ],
+    [
+     "    likely, which the model still answers.\n      infection model < 0.3, shock not confirmed, shock or possible (PY-220) -> defer (review if shock) (stmt_019)\n",
+     "    likely, which the model still answers.\n"
+    ],
+    [
+     "    confirmed = a1.get(\"shock_confirmation\") in (\"confirmed_repeat_map\", \"confirmed_lactate\")\n    p_inf = (a1.get(\"infection_model\") or {}).get(\"score\")\n    if (isinstance(p_inf, (int, float)) and p_inf < INFECTION_LOW and not confirmed\n            and (shock or tier == \"possible_sepsis\")):\n        # PY-220 (Yana, 2026-12-01): low structured likelihood of infection; a confirmed hypotension keeps the 1 h rule\n        return _tx1_reply(\"defer_and_monitor\", \"stmt_019\",\n                          f\"Agent 1 tier {tier}, shock concern {shock}; structured likelihood of infection {p_inf:.2f} \"\n                          f\"(< {INFECTION_LOW}); evidence to suspect infection (R1) = {infection}\",\n                          \"Infection is not likely on the information available: assess infectious vs non-infectious \"\n                          \"causes rapidly and decide on antimicrobials at the next checkpoint\"\n                          + (\"; repeat the blood pressure and treat the cause of shock now\" if shock else \"\")\n                          + \" (code rule, PY-220).\", \"code_group_low_infection_likelihood\",\n                          missing=[\"evidence of an infectious source\"], review=shock)\n",
+     "    confirmed = a1.get(\"shock_confirmation\") in (\"confirmed_repeat_map\", \"confirmed_lactate\")\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-12-02",
+   "file": "agents/run_agent3.py",
+   "change": "PY-221: the infection gate (PY-220) does not apply when the Sepsis-3 risk is >= 0.5",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "INFECTION_LOW = 0.3    # PY-220: suspected-infection model; read off the 600 development visits\nSEPSIS_RISK_OVERRIDE = 0.5   # PY-221: a Sepsis-3 risk at or above this keeps the infection gate off\n",
+     "INFECTION_LOW = 0.3    # PY-220: suspected-infection model; read off the 600 development visits\n"
+    ],
+    [
+     "    likely, which the model still answers.\n      infection model < 0.3, shock not confirmed, shock or possible (PY-220) -> defer (review if shock) (stmt_019);\n        not when the Sepsis-3 risk is >= 0.5 (PY-221)\n",
+     "    likely, which the model still answers.\n      infection model < 0.3, shock not confirmed, shock or possible (PY-220) -> defer (review if shock) (stmt_019)\n"
+    ],
+    [
+     "    if (isinstance(p_inf, (int, float)) and p_inf < INFECTION_LOW and not confirmed\n            and not (isinstance(score, (int, float)) and score >= SEPSIS_RISK_OVERRIDE)   # PY-221\n",
+     "    if (isinstance(p_inf, (int, float)) and p_inf < INFECTION_LOW and not confirmed\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-12-03",
+   "file": "agents/run_agent3.py",
+   "change": "PY-223: from 3 h the infection gate uses 0.5",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "SEPSIS_RISK_OVERRIDE = 0.5   # PY-221: a Sepsis-3 risk at or above this keeps the infection gate off\nINFECTION_LOW_LATE = 0.5     # PY-223: from 3 h (results available) the infection gate uses 0.5\n",
+     "SEPSIS_RISK_OVERRIDE = 0.5   # PY-221: a Sepsis-3 risk at or above this keeps the infection gate off\n"
+    ],
+    [
+     "    p_inf = (a1.get(\"infection_model\") or {}).get(\"score\")\n    cutoff = ((inp.get(\"checkpoint\") or {}).get(\"cutoff_time\"))\n    inf_low = INFECTION_LOW_LATE if isinstance(cutoff, (int, float)) and cutoff >= 3 else INFECTION_LOW\n    if (isinstance(p_inf, (int, float)) and p_inf < inf_low and not confirmed\n",
+     "    p_inf = (a1.get(\"infection_model\") or {}).get(\"score\")\n    if (isinstance(p_inf, (int, float)) and p_inf < INFECTION_LOW and not confirmed\n"
+    ],
+    [
+     "                          f\"Agent 1 tier {tier}, shock concern {shock}; structured likelihood of infection {p_inf:.2f} \"\n                          f\"(< {inf_low}); evidence to suspect infection (R1) = {infection}\",\n",
+     "                          f\"Agent 1 tier {tier}, shock concern {shock}; structured likelihood of infection {p_inf:.2f} \"\n                          f\"(< {INFECTION_LOW}); evidence to suspect infection (R1) = {infection}\",\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-12-03",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-223: --reassess-early reassesses at 0.5 h and 1 h without a new result",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "    tx1_subgroups: bool = False,\n    reassess_early: bool = False,\n",
+     "    tx1_subgroups: bool = False,\n"
+    ],
+    [
+     "        tx1_subgroups=tx1_subgroups,\n        reassess_early=reassess_early,\n",
+     "        tx1_subgroups=tx1_subgroups,\n"
+    ],
+    [
+     "    )\n    if getattr(config, \"reassess_early\", False) and checkpoint_plan.get(\"status\") == \"ready\":\n        # PY-223 (Yana, 2026-12-03): reassess at 0.5 h and 1 h even without a new result (vital signs and\n        # shock develop early; 8 of 80 septic shock visits had no checkpoint by 1 h)\n        for cp in checkpoint_plan[\"checkpoints\"]:\n            if cp.get(\"checkpoint_status\") == \"skipped\" and isinstance(cp.get(\"cutoff_time\"), (int, float)) \\\n                    and cp[\"cutoff_time\"] <= 1.0:\n                cp.update(checkpoint_status=\"processed\", skip_reason=None, time_triggered=True)\n",
+     "    )\n"
+    ],
+    [
+     "                        help=\"PY-218: after the disposition, Agent 1 and Agent 3 keep reassessing at later checkpoints\")\n    parser.add_argument(\"--reassess-early\", action=\"store_true\",\n                        help=\"PY-223: reassess at 0.5 h and 1 h even when no new result is available\")\n",
+     "                        help=\"PY-218: after the disposition, Agent 1 and Agent 3 keep reassessing at later checkpoints\")\n"
+    ],
+    [
+     "        tx1_subgroups=args.tx1_subgroups,\n        reassess_early=args.reassess_early,\n",
+     "        tx1_subgroups=args.tx1_subgroups,\n"
+    ],
+    [
+     "            \"py218\": {\"risk_assist\": args.risk_assist, \"reassess_after_decision\": args.reassess_after_decision,\n                      \"tx1_subgroups\": args.tx1_subgroups, \"reassess_early\": args.reassess_early},\n",
+     "            \"py218\": {\"risk_assist\": args.risk_assist, \"reassess_after_decision\": args.reassess_after_decision,\n                      \"tx1_subgroups\": args.tx1_subgroups},\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-12-03",
+   "file": "agents/run_agent3.py",
+   "change": "PY-224: possible without shock, R1 yes, Sepsis-3 risk < 0.1 and infection likelihood < 0.5 -> defer antimicrobials",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "      probable / definite without shock                                    -> within 1 h        (stmt_017)\n      possible without shock, R1 yes, Sepsis-3 risk < 0.1 and infection < 0.5 (PY-224) -> defer (stmt_018)\n",
+     "      probable / definite without shock                                    -> within 1 h        (stmt_017)\n"
+    ],
+    [
+     "                          \"code_group_probable\")\n    if (tier == \"possible_sepsis\" and infection == \"yes\" and isinstance(score, (int, float)) and score < 0.1\n            and isinstance(p_inf, (int, float)) and p_inf < 0.5):\n        # PY-224 (Yana, 2026-12-03): possible without shock, R1 yes, but both structured models low\n        return _tx1_reply(\"defer_and_monitor\", \"stmt_018\",\n                          f\"Agent 1 tier possible_sepsis without shock; R1 = yes; structured Sepsis-3 risk {score:.2f} \"\n                          f\"(< 0.1) and likelihood of infection {p_inf:.2f} (< 0.5)\",\n                          \"Both structured estimates are low: continue rapid investigation and decide on antimicrobials at \"\n                          \"the next checkpoint if concern for infection persists (code rule, PY-224).\",\n                          \"code_group_possible_low_risk\", missing=[\"evidence of an infectious source\"])\n",
+     "                          \"code_group_probable\")\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-12-03",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-225: structured ICU model escalates a non-ICU disposition to ICU at >= 0.7 (RADAR_ICU_MODEL)",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "    return bool(getattr(config, \"reassess_after_decision\", False)) and journey is None and waiting_replay is None\n\n\nICU_MODEL_ESCALATE = 0.7   # PY-225: ICU model (riskmodel.fit_floor --target outcomes.<ICU>) escalation cutoff\n\n\ndef _icu_model_escalate(envelope: dict, case: dict, checkpoint: dict, cutoff) -> None:\n    \"\"\"PY-225 (Yana, 2026-12-03): after a non-ICU disposition, escalate to ICU when the structured ICU model\n    (RADAR_ICU_MODEL; what is known at the time) is at or above ICU_MODEL_ESCALATE. Never lowers a level.\"\"\"\n    scored = risk_floor.risk_at(case, cutoff, env=\"RADAR_ICU_MODEL\") if isinstance(cutoff, (int, float)) else None\n    if scored is None:\n        return\n    checkpoint[\"icu_model\"] = {\"score\": round(scored[0], 4), \"cutoff\": ICU_MODEL_ESCALATE, \"model_time\": scored[2],\n                               \"escalated\": False}\n    if scored[0] >= ICU_MODEL_ESCALATE and envelope.get(\"final_simulated_disposition\") not in (None, \"ICU\"):\n        envelope[\"final_simulated_disposition\"] = \"ICU\"\n        envelope[\"disposition_checkpoint\"] = checkpoint.get(\"checkpoint_id\")\n        checkpoint[\"icu_model\"][\"escalated\"] = True\n        if envelope.get(\"reassess_after_decision\") is not None:\n            envelope[\"reassess_after_decision\"][\"escalated_to_icu_at\"] = checkpoint.get(\"checkpoint_id\")\n",
+     "    return bool(getattr(config, \"reassess_after_decision\", False)) and journey is None and waiting_replay is None\n"
+    ],
+    [
+     "                    envelope[\"ward_watch\"][\"escalated_to_icu_at\"] = checkpoint_id\n            _icu_model_escalate(envelope, case, checkpoint, cutoff)   # PY-225\n",
+     "                    envelope[\"ward_watch\"][\"escalated_to_icu_at\"] = checkpoint_id\n"
+    ],
+    [
+     "                envelope[\"reassess_after_decision\"][\"decided_at\"] = envelope[\"disposition_checkpoint\"]\n                _icu_model_escalate(envelope, case, checkpoint, cutoff)   # PY-225\n",
+     "                envelope[\"reassess_after_decision\"][\"decided_at\"] = envelope[\"disposition_checkpoint\"]\n"
+    ]
+   ]
+  },
+  {
+   "date": "2026-12-03",
+   "file": "pipeline/run_pipeline_vnext.py",
+   "change": "PY-226: an ICU level from the triage model alone needs the time-aware ICU model >= 0.1, else observation, restored at a later checkpoint from 0.1",
+   "approved_by": "Yana",
+   "pairs": [
+    [
+     "ICU_MODEL_ESCALATE = 0.7   # PY-225: ICU model (riskmodel.fit_floor --target outcomes.<ICU>) escalation cutoff\nICU_MODEL_CONFIRM = 0.1    # PY-226: an ICU level from the triage model alone needs the ICU model at or above this\n\n\ndef _icu_confirm(envelope: dict, case: dict, a4_result: dict | None, cutoff, where: str) -> None:\n    \"\"\"PY-226 (Yana, 2026-12-03): an ICU level decided by the MultiTask triage model alone (no ICU rule fired) is\n    kept only when the time-aware ICU model is at or above ICU_MODEL_CONFIRM; otherwise it becomes observation\n    and a later checkpoint restores ICU from the same cutoff. ICU levels from the rules are never changed.\"\"\"\n    loc = (a4_result or {}).get(\"level_of_care\") or {}\n    if envelope.get(\"final_simulated_disposition\") != \"ICU\" or loc.get(\"decided_by\") != \"triage_model\":\n        return\n    scored = risk_floor.risk_at(case, cutoff, env=\"RADAR_ICU_MODEL\") if isinstance(cutoff, (int, float)) else None\n    if scored is None or scored[0] >= ICU_MODEL_CONFIRM:\n        return\n    envelope[\"final_simulated_disposition\"] = \"observation\"\n    envelope[\"icu_unconfirmed\"] = {\"at\": where, \"score\": round(scored[0], 4), \"cutoff\": ICU_MODEL_CONFIRM}\n",
+     "ICU_MODEL_ESCALATE = 0.7   # PY-225: ICU model (riskmodel.fit_floor --target outcomes.<ICU>) escalation cutoff\n"
+    ],
+    [
+     "        return\n    cut = ICU_MODEL_CONFIRM if envelope.get(\"icu_unconfirmed\") else ICU_MODEL_ESCALATE   # PY-226\n    checkpoint[\"icu_model\"] = {\"score\": round(scored[0], 4), \"cutoff\": cut, \"model_time\": scored[2],\n",
+     "        return\n    checkpoint[\"icu_model\"] = {\"score\": round(scored[0], 4), \"cutoff\": ICU_MODEL_ESCALATE, \"model_time\": scored[2],\n"
+    ],
+    [
+     "                               \"escalated\": False}\n    if scored[0] >= cut and envelope.get(\"final_simulated_disposition\") not in (None, \"ICU\"):\n",
+     "                               \"escalated\": False}\n    if scored[0] >= ICU_MODEL_ESCALATE and envelope.get(\"final_simulated_disposition\") not in (None, \"ICU\"):\n"
+    ],
+    [
+     "            return _stop(envelope, \"complete\", \"agent4_t0\", \"first valid T0 disposition finalized\")\n        if ward_watch:   # PY-226: only a T0 ward is a ward watch\n            envelope[\"ward_watch\"] = {\"t0_disposition\": \"ward\", \"escalated_to_icu_at\": None}\n        if _reassessing(config, journey, waiting_replay):\n            _icu_confirm(envelope, case, t0_result, 0.0, \"T0\")   # PY-226\n",
+     "            return _stop(envelope, \"complete\", \"agent4_t0\", \"first valid T0 disposition finalized\")\n        envelope[\"ward_watch\"] = {\"t0_disposition\": \"ward\", \"escalated_to_icu_at\": None}\n"
+    ],
+    [
+     "                envelope[\"reassess_after_decision\"][\"decided_at\"] = envelope[\"disposition_checkpoint\"]\n                _icu_confirm(envelope, case, result, cutoff, checkpoint_id)   # PY-226\n",
+     "                envelope[\"reassess_after_decision\"][\"decided_at\"] = envelope[\"disposition_checkpoint\"]\n"
+    ]
+   ]
+  }
+ ]
+}

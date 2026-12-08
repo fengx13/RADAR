@@ -1,0 +1,66 @@
+{
+  "id": "sofa2_table2",
+  "systems": [
+    {
+      "system": "brain",
+      "points": {
+        "0": "GCS 15 (or thumbs-up, fist, or peace sign)",
+        "1": "GCS 13-14 (or localizing to pain) or need for drugs to treat delirium",
+        "2": "GCS 9-12 (or withdrawal to pain)",
+        "3": "GCS 6-8 (or flexion to pain)",
+        "4": "GCS 3-5 (or extension to pain, no response to pain, generalized myoclonus)"
+      }
+    },
+    {
+      "system": "respiratory",
+      "points": {
+        "0": "PaO2:FiO2 >300 mm Hg (>40 kPa)",
+        "1": "PaO2:FiO2 ≤300 mm Hg (≤40 kPa)",
+        "2": "PaO2:FiO2 ≤225 mm Hg (≤30 kPa)",
+        "3": "PaO2:FiO2 ≤150 mm Hg (≤20 kPa) and advanced ventilatory support",
+        "4": "PaO2:FiO2 ≤75 mm Hg (≤10 kPa) and advanced ventilatory support, or ECMO"
+      }
+    },
+    {
+      "system": "cardiovascular",
+      "points": {
+        "0": "MAP ≥70 mm Hg, no vasopressor or inotrope use",
+        "1": "MAP <70 mm Hg, no vasopressor or inotrope use",
+        "2": "Low-dose vasopressor (norepinephrine + epinephrine ≤0.2 μg/kg/min) or any dose of other vasopressor or inotrope",
+        "3": "Medium-dose vasopressor (norepinephrine + epinephrine >0.2 to ≤0.4 μg/kg/min) or low-dose vasopressor (≤0.2) with any other vasopressor or inotrope",
+        "4": "High-dose vasopressor (norepinephrine + epinephrine >0.4 μg/kg/min) or medium-dose vasopressor (>0.2 to ≤0.4) with any other vasopressor or inotrope, or mechanical support"
+      }
+    },
+    {
+      "system": "liver",
+      "points": {
+        "0": "Total bilirubin ≤1.20 mg/dL (≤20.6 μmol/L)",
+        "1": "Total bilirubin ≤3.0 mg/dL (≤51.3 μmol/L)",
+        "2": "Total bilirubin ≤6.0 mg/dL (≤102.6 μmol/L)",
+        "3": "Total bilirubin ≤12.0 mg/dL (≤205 μmol/L)",
+        "4": "Total bilirubin >12 mg/dL (>205 μmol/L)"
+      }
+    },
+    {
+      "system": "kidney",
+      "points": {
+        "0": "Creatinine ≤1.20 mg/dL (≤110 μmol/L)",
+        "1": "Creatinine ≤2.0 mg/dL (≤170 μmol/L) or urine output <0.5 mL/kg/h for 6-12 h",
+        "2": "Creatinine ≤3.50 mg/dL (≤300 μmol/L) or urine output <0.5 mL/kg/h for ≥12 h",
+        "3": "Creatinine >3.50 mg/dL (>300 μmol/L) or urine output <0.3 mL/kg/h for ≥24 h or anuria (0 mL) for ≥12 h",
+        "4": "Receiving or fulfils criteria for RRT (includes chronic use)"
+      }
+    },
+    {
+      "system": "hemostasis",
+      "points": {
+        "0": "Platelets >150 × 10^3/μL",
+        "1": "Platelets ≤150 × 10^3/μL",
+        "2": "Platelets ≤100 × 10^3/μL",
+        "3": "Platelets ≤80 × 10^3/μL",
+        "4": "Platelets ≤50 × 10^3/μL"
+      }
+    }
+  ],
+  "footnotes": {}
+}

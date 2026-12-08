@@ -22,7 +22,7 @@ What this produces
 ------------------
 `cohort100_t1_states.json`, one record per case, shaped for
 
-    python -m radar.agents.run_agent1 --decision-time checkpoint --infile <that file>
+    python -m agents.run_agent1 --decision-time checkpoint --infile <that file>
 
 Each record keeps the T0 triage snapshot, adds `checkpoint_state` with the labs
 and vitals available by the cutoff, and reports which SOFA components exist. The
@@ -35,17 +35,17 @@ stay_id needed to query MIMIC is read from the local crosswalk, never written.
 
 Usage
 -----
-    python -m radar.cohort.make_t1_states
-    python -m radar.cohort.make_t1_states --data-root /path/to/00_Data --limit 10
+    python -m cohort.make_t1_states
+    python -m cohort.make_t1_states --data-root /path/to/21_XLab/Data --limit 10
 """
 from __future__ import annotations
-from radar import paths
 
 import argparse
 import json
 import pathlib
 
 import pandas as pd
+from radar.common import paths
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = paths.ROOT
@@ -85,12 +85,12 @@ SOFA_COMPONENTS = SOFA_CORE + ("pao2",)
 
 def find_data(explicit=None):
     for d in ([pathlib.Path(explicit)] if explicit else DATA_CANDIDATES):
-        if (d / "raw/mimic-iv-3.1/hosp/labevents.csv.gz").exists():
+        if (d / "1_raw/mimic/mimic-iv-3.1/hosp/labevents.csv.gz").exists():
             return d
     raise SystemExit(
         "raw MIMIC-IV not found. Looked in:\n  "
         + "\n  ".join(str(d) for d in DATA_CANDIDATES)
-        + "\nPass --data-root to point at the 00_Data directory.")
+        + "\nPass --data-root to point at the lab Data/ directory.")
 
 
 # ------------------------------------------------------------------ SOFA
@@ -150,7 +150,7 @@ def load_cohort(args):
 
 
 def ed_windows(data_root, stay_ids):
-    ed = pd.read_csv(data_root / "raw/mimic-iv-ed-2.2/ed/edstays.csv.gz",
+    ed = pd.read_csv(data_root / "1_raw/mimic/mimic-iv-ed-2.2/ed/edstays.csv.gz",
                      usecols=["subject_id", "stay_id", "intime", "outtime"],
                      parse_dates=["intime", "outtime"], low_memory=False)
     ed = ed[ed.stay_id.isin(stay_ids)]
@@ -161,7 +161,7 @@ def stream_labs(data_root, subjects, chunksize):
     """Pull only our subjects' rows out of the 2.6 GB table."""
     keep, seen = [], 0
     reader = pd.read_csv(
-        data_root / "raw/mimic-iv-3.1/hosp/labevents.csv.gz",
+        data_root / "1_raw/mimic/mimic-iv-3.1/hosp/labevents.csv.gz",
         usecols=["subject_id", "itemid", "charttime", "storetime", "valuenum", "valueuom", "flag"],
         parse_dates=["charttime", "storetime"], chunksize=chunksize, low_memory=False)
     for i, chunk in enumerate(reader, 1):
@@ -178,7 +178,7 @@ def stream_labs(data_root, subjects, chunksize):
 
 
 def stream_micro(data_root, subjects):
-    m = pd.read_csv(data_root / "raw/mimic-iv-3.1/hosp/microbiologyevents.csv.gz",
+    m = pd.read_csv(data_root / "1_raw/mimic/mimic-iv-3.1/hosp/microbiologyevents.csv.gz",
                     usecols=["subject_id", "charttime", "storetime", "spec_type_desc",
                              "test_name", "org_name"],
                     parse_dates=["charttime", "storetime"], low_memory=False)

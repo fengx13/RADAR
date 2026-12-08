@@ -79,7 +79,11 @@
     "sepsis3::neither_is_standalone",
     "sepsis3::qsofa_criteria",
     "sepsis3::qsofa_validity_in_icu",
-    "sepsis3::qsofa_validity_outside_icu"
+    "sepsis3::qsofa_validity_outside_icu",
+    "nice_ng253_1_1_1",
+    "nice_ng253_1_1_2",
+    "nice_ng253_1_4_1",
+    "nice_ng253_1_4_2"
    ],
    "scope_source": "generated offline from ssc2026_graph.json; frozen",
    "scope_seeds": {
@@ -175,7 +179,15 @@
     "sepsis3::sofa_threshold_mortality",
     "sepsis3::qsofa_criteria",
     "sepsis3::qsofa_validity_outside_icu",
-    "sepsis3::qsofa_validity_in_icu"
+    "sepsis3::qsofa_validity_in_icu",
+    "kdigo_aki_2_1_1",
+    "kdigo_aki_2_1_2",
+    "kdigo_aki_table2",
+    "sofa2_table2",
+    "nice_ng253_1_6_1",
+    "nice_ng253_1_6_3",
+    "nice_ng253_1_4_5",
+    "nice_ng253_1_4_6"
    ],
    "known_gap": "分诊记录里没有意识状态字段，qSOFA 三项只有 RR 与 SBP 两项可得 —— 在补上意识状态之前，本节点的判据实际是 2/3 项。见 04_Data/phase0_cases.json 的 input 结构。",
    "scope_source": "generated offline from ssc2026_graph.json; frozen",
@@ -278,9 +290,18 @@
     "stmt_019",
     "stmt_035",
     "table_03",
-    "sepsis3::neither_is_standalone"
+    "sepsis3::neither_is_standalone",
+    "hf2022::4_1_4",
+    "hf2022::4_2_1",
+    "pe2026::3_1_1_1",
+    "pe2026::3_1_1_2",
+    "pe2026::3_1_2_2",
+    "acs2025::3_1_2_1",
+    "acs2025::3_1_2_3",
+    "stroke2026::3_2_1",
+    "ich2022::4_1_2_1"
    ],
-   "known_gap": "The mimic guidelines (heart failure, PE, AKI, ARDS, COPD exacerbation, ACS) are in 00_Reference/Mimics/ but are not yet parsed into citable units, so a named alternative diagnosis still needs citation:null. The DUTY to look for one is now citable: stmt_019 and stmt_035.",
+   "known_gap": "Citable diagnostic recommendations now cover heart failure, PE, ACS (PY-146) and stroke/ICH (PY-150); other alternative diagnoses (eg, COPD exacerbation, ARDS, toxicologic causes) still need citation:null. The DUTY to look for one is citable: stmt_019 and stmt_035.",
    "scope_source": "generated offline from ssc2026_graph.json; frozen",
    "scope_seeds": {
     "condition": [
@@ -438,7 +459,16 @@
     "stmt_019",
     "stmt_035",
     "table_03",
-    "sepsis3::neither_is_standalone"
+    "sepsis3::neither_is_standalone",
+    "hf2022::4_1_4",
+    "hf2022::4_2_1",
+    "pe2026::3_1_1_1",
+    "pe2026::3_1_1_2",
+    "pe2026::3_1_2_2",
+    "acs2025::3_1_2_1",
+    "acs2025::3_1_2_3",
+    "stroke2026::3_2_1",
+    "ich2022::4_1_2_1"
    ],
    "scope_source": "generated offline from ssc2026_graph.json; frozen",
    "scope_seeds": {
@@ -478,7 +508,7 @@
      "adjudicates:R3b"
     ]
    },
-   "known_gap": "The mimic guidelines (heart failure, PE, AKI, ARDS, COPD exacerbation, ACS) are in 00_Reference/Mimics/ but are not yet parsed into citable units, so a named alternative diagnosis still needs citation:null. The DUTY to look for one is now citable: stmt_019 and stmt_035.",
+   "known_gap": "Citable diagnostic recommendations now cover heart failure, PE, ACS (PY-146) and stroke/ICH (PY-150); other alternative diagnoses (eg, COPD exacerbation, ARDS, toxicologic causes) still need citation:null. The DUTY to look for one is citable: stmt_019 and stmt_035.",
    "transition_note": "每个答案都必须经过 R4。档位由本节点的答案决定，休克/低灌注由 R4 决定，终端由两者共同查表得出 —— 见 R4.transitions。2026-08-07 之前 alternative_more_likely 直接到 T_UNLIKELY，休克评估被整段跳过。",
    "requires_leading_alternative": true,
    "alternative_candidates": [
@@ -590,7 +620,7 @@
       "R3b"
      ],
      "map": {
-      "R3a:alternative_more_likely": "T_UNLIKELY_SHOCK_OTHER",
+      "R3a:alternative_more_likely": "T_POSSIBLE_SHOCK",
       "R3a:alternative_also_likely": "T_POSSIBLE_SHOCK",
       "R3a:alternative_less_likely": "T_PROBABLE_SHOCK",
       "R3a:alternative_very_unlikely": "T_DEFINITE_SHOCK",
@@ -608,7 +638,7 @@
       "R3b"
      ],
      "map": {
-      "R3a:alternative_more_likely": "T_UNLIKELY",
+      "R3a:alternative_more_likely": "T_POSSIBLE",
       "R3a:alternative_also_likely": "T_POSSIBLE",
       "R3a:alternative_less_likely": "T_PROBABLE",
       "R3a:alternative_very_unlikely": "T_DEFINITE",
@@ -630,7 +660,9 @@
     "stmt_014",
     "table_03",
     "sepsis3::septic_shock_concept",
-    "sepsis3::septic_shock_criteria"
+    "sepsis3::septic_shock_criteria",
+    "nice_ng253_1_8_20",
+    "nice_ng253_1_4_10"
    ],
    "scope_source": "generated offline from ssc2026_graph.json; frozen",
    "scope_seeds": {

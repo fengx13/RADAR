@@ -24,10 +24,9 @@ What is scored
                 flip rates for R1/R2/R3a/R3b/R4, disposition agreement.
 
 Usage
-  python -m radar.evaluation.score_vnext --site mimic --runs cohort100_vnext_run_luna_r1.json [more runs]
-  python -m radar.evaluation.score_vnext --site mcmed --runs stanford100_vnext_run_luna_r1.json
+  python -m evaluation.score_vnext --site mimic --runs cohort100_vnext_run_luna_r1.json [more runs]
+  python -m evaluation.score_vnext --site mcmed --runs stanford100_vnext_run_luna_r1.json
 """
-from radar import paths
 import argparse
 import collections
 import json
@@ -35,6 +34,7 @@ import math
 import pathlib
 
 from radar.cohort.make_t1_states import sofa_scores
+from radar.common import paths
 
 HERE = pathlib.Path(__file__).resolve().parent
 D = paths.DATA

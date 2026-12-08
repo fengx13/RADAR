@@ -1,0 +1,32 @@
+[
+  {
+    "id": "hf2022::4_1_4",
+    "guideline": "2022 AHA/ACC/HFSA Heart Failure",
+    "number": 4,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "B-NR",
+    "section": "4.1",
+    "recommendation": "In patients presenting with HF, a thorough history and physical examination should direct diagnostic strategies to uncover specific causes that may warrant disease-specific management."
+  },
+  {
+    "id": "hf2022::4_1_1_3",
+    "guideline": "2022 AHA/ACC/HFSA Heart Failure",
+    "number": 3,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "C-EO",
+    "section": "4.1.1",
+    "recommendation": "For all patients presenting with HF, a 12-lead ECG should be performed at the initial encounter to optimize management."
+  },
+  {
+    "id": "hf2022::4_2_1",
+    "guideline": "2022 AHA/ACC/HFSA Heart Failure",
+    "number": 1,
+    "kind": "recommendation",
+    "cor": "1",
+    "loe": "A",
+    "section": "4.2",
+    "recommendation": "In patients presenting with dyspnea, measurement of B-type natriuretic peptide (BNP) or N-terminal prohormone of B-type natriuretic peptide (NT-proBNP) is useful to support a diagnosis or exclusion of HF."
+  }
+]

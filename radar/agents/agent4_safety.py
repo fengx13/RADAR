@@ -108,27 +108,10 @@ def evaluate_icu_triggers(payload: dict) -> dict:
             "reason": "chronic_tracheostomy_predating_encounter_is_not_an_icu_trigger",
         })
 
-    fluid_raw = resolve(payload, "patient_state.resuscitation.initial_fluid_30ml_per_kg.completed")
-    fluid_completed = _bool(fluid_raw)
-    if fluid_raw is _MISSING:
-        tier_b_missing.add("patient_state.resuscitation.initial_fluid_30ml_per_kg.completed")
-    fluid_time = resolve(payload, "patient_state.resuscitation.initial_fluid_30ml_per_kg.completion_time")
-    map_min = _num(resolve(payload, "patient_state.post_resuscitation.vital_map_min"))
-    map_time = resolve(payload, "patient_state.post_resuscitation.map_time")
-    map_valid = time_at_or_before(fluid_time, cutoff) and time_at_or_before(map_time, cutoff) and _gte(map_time, fluid_time)
-    if fluid_completed is True and map_min is not None and map_min < 65 and map_valid:
-        tier_b.append({"id": "ICU4_post_resuscitation_hypotension", "field": "patient_state.post_resuscitation.vital_map_min", "tier": "B", "governance_status": TIER_B_STATUS})
-    elif fluid_completed is True and map_min is not None and map_min < 65:
-        tier_b_missing.update({"patient_state.resuscitation.initial_fluid_30ml_per_kg.completion_time", "patient_state.post_resuscitation.map_time"})
-
+    # ICU4 (post-resuscitation hypotension) and ICU5 (post-resuscitation lactate >= 4), inactive
+    # Tier B candidates, were removed on 2026-10-21: the active ICU8 below covers both situations.
     lactate = _num(resolve(payload, "patient_state.labs.lactate_initial.value"))
-    lactate_sample = resolve(payload, "patient_state.labs.lactate_initial.sample_time")
     lactate_result = resolve(payload, "patient_state.labs.lactate_initial.result_time")
-    lactate_valid = time_at_or_before(fluid_time, cutoff) and time_at_or_before(lactate_sample, cutoff) and time_at_or_before(lactate_result, cutoff) and _gte(lactate_sample, fluid_time) and _gte(lactate_result, lactate_sample)
-    if fluid_completed is True and lactate is not None and lactate >= 4 and lactate_valid:
-        tier_b.append({"id": "ICU5_post_resuscitation_lactate", "field": "patient_state.labs.lactate_initial.value", "tier": "B", "governance_status": TIER_B_STATUS})
-    elif fluid_completed is True and lactate is not None and lactate >= 4:
-        tier_b_missing.update({"patient_state.resuscitation.initial_fluid_30ml_per_kg.completion_time", "patient_state.labs.lactate_initial.sample_time", "patient_state.labs.lactate_initial.result_time"})
 
     spo2_min = _num(resolve(payload, "patient_state.post_resuscitation.vital_o2sat_min"))
     spo2_time = resolve(payload, "patient_state.post_resuscitation.o2sat_time")
@@ -145,10 +128,25 @@ def evaluate_icu_triggers(payload: dict) -> dict:
     elif oxygen_documented is True:
         governance_exclusions.append({"criterion": "supplemental_oxygen", "reason": "supplemental_oxygen_alone_is_not_an_icu_trigger"})
 
+    # Approved by Yana 2026-10-21 (active Tier A): a patient who needs a vasopressor, or who is
+    # hypotensive with lactate >= 4, is not left on the ward. A recommendation is not evidence that
+    # a vasopressor was given; it is evidence that the pathway itself judged one necessary now.
+    start_vaso = resolve(payload, "agent3.treatment_recommendation.vasopressors.start_vasopressor")
+    vaso_decision = resolve(payload, "agent3.treatment_recommendation.vasopressors.decision")
+    if start_vaso is True or vaso_decision == "start":
+        tier_a.append({"id": "ICU7_vasopressor_recommended", "field": "agent3.treatment_recommendation.vasopressors", "tier": "A"})
+    map_now = _num(resolve(payload, "patient_state.vitals.map"))
+    lactate_status = resolve(payload, "patient_state.labs.lactate_initial.status")
+    if (map_now is not None and map_now < 65 and lactate is not None and lactate >= 4
+            and lactate_status == "resulted" and time_at_or_before(lactate_result, cutoff)):
+        tier_a.append({"id": "ICU8_hypotension_with_lactate_ge_4", "field": "patient_state.vitals.map", "tier": "A"})
+    # PY-209 (Yana, 2026-11-10, clinician review): MAP < 65 that persists after the initial 30 mL/kg
+    # bolus needs a vasopressor and ICU-level care (SSC statement 11), whatever the lactate.
+    fluid_done = resolve(payload, "patient_state.resuscitation.initial_fluid_30ml_per_kg.completed")
+    if map_now is not None and map_now < 65 and fluid_done is True:
+        tier_a.append({"id": "ICU9_hypotension_after_30ml_per_kg", "field": "patient_state.vitals.map", "tier": "A"})
+
     for field, value in (
-        ("patient_state.resuscitation.initial_fluid_30ml_per_kg.completion_time", fluid_time),
-        ("patient_state.post_resuscitation.map_time", map_time),
-        ("patient_state.labs.lactate_initial.sample_time", lactate_sample),
         ("patient_state.labs.lactate_initial.result_time", lactate_result),
         ("patient_state.oxygen_requirement.start_time", oxygen_start),
         ("patient_state.post_resuscitation.o2sat_time", spo2_time),

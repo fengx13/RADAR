@@ -10,7 +10,7 @@ from radar.agents import run_agent3 as a3
 from radar.agents import run_agent4 as a4
 from radar.agents.agent4_insufficiency import field_availability, route_insufficiency, validate_insufficiency
 from radar.pipeline.longitudinal_integration import build_workup_state, workup_state_as_of
-from test_agent4 import base_payload
+from radar.tests.test_agent4 import base_payload
 
 
 def node(module, name):
@@ -34,7 +34,7 @@ def cited_reply(spec, sid, quote):
         "answer": spec["allowed_answers"][0],
         "supporting_evidence": [{"patient_finding": "synthetic fixture", "statement_id": sid,
                                  "quote": quote, "implication": "synthetic validator check"}],
-        "opposing_evidence": [], "missing_information": [], "confidence": "low",
+        "opposing_evidence": [], "missing_information": [], "confidence_pct": 30,
     }
 
 
@@ -124,7 +124,7 @@ class ObservedPendingContractTests(unittest.TestCase):
     def setUp(self):
         self.payload = a4.normalize_payload(base_payload())
         self.payload["workup_state"] = {"items": [{
-            "item": "blood_cultures", "agent2_recommendation": "recommend",
+            "item": "lactate_repeat", "agent2_recommendation": "recommend",
             "actual_order_status": "unavailable", "result_status": "unavailable",
         }], "pending_workup": []}
         self.spec = node(a4, "D3")
@@ -135,7 +135,7 @@ class ObservedPendingContractTests(unittest.TestCase):
     def mark_order_pending(self):
         self.payload["workup_state"]["items"][0].update(
             actual_order_status="collected", result_status="pending")
-        self.payload["workup_state"]["pending_workup"] = ["blood_cultures"]
+        self.payload["workup_state"]["pending_workup"] = ["lactate_repeat"]
 
     def test_empty_pending_list_is_not_missing(self):
         ok, errors = self.validate("workup_state.pending_workup")
@@ -148,35 +148,45 @@ class ObservedPendingContractTests(unittest.TestCase):
         self.assertEqual("OBSERVATION", route_insufficiency(insufficient("workup_state.pending_workup"))[0])
 
     def test_recommendation_is_not_a_pending_order(self):
-        self.assertFalse(self.validate("patient_state.labs.culture_result")[0])
+        self.assertFalse(self.validate("patient_state.labs.lactate_repeat")[0])
 
-    def test_observed_pending_culture_can_block(self):
+    def test_observed_pending_repeat_lactate_can_block(self):
         self.mark_order_pending()
-        self.assertTrue(self.validate("patient_state.labs.culture_result")[0])
+        self.assertTrue(self.validate("patient_state.labs.lactate_repeat")[0])
+
+    def test_pending_blood_culture_never_blocks(self):
+        """PY-170 (Yana, 2026-10-26): Route gives a disposition without waiting for blood cultures."""
+        self.payload["workup_state"] = {"items": [{
+            "item": "blood_cultures", "agent2_recommendation": "recommend",
+            "actual_order_status": "collected", "result_status": "pending"}], "pending_workup": ["blood_cultures"]}
+        for name in ("D3", "D4"):
+            self.assertNotIn("patient_state.labs.culture_result", node(a4, name).get("blockable_fields", []))
+        ok, errors = validate_insufficiency(insufficient("patient_state.labs.culture_result"), self.spec, self.payload)
+        self.assertFalse(ok)
 
     def test_pending_list_must_match_observed_items_when_supplied(self):
-        self.payload["workup_state"]["pending_workup"] = ["blood_cultures"]
+        self.payload["workup_state"]["pending_workup"] = ["lactate_repeat"]
         self.assertFalse(self.validate("workup_state.pending_workup")[0])
 
     def test_documented_order_without_result_remains_pending(self):
         self.mark_order_pending()
         self.payload["workup_state"]["items"][0].update(actual_order_status="ordered", result_status="unavailable")
-        self.assertTrue(self.validate("patient_state.labs.culture_result")[0])
+        self.assertTrue(self.validate("patient_state.labs.lactate_repeat")[0])
 
     def test_not_ordered_or_cancelled_is_not_pending(self):
         for status in ("not_ordered", "cancelled", "unavailable"):
             with self.subTest(status=status):
                 self.mark_order_pending()
                 self.payload["workup_state"]["items"][0]["actual_order_status"] = status
-                self.assertFalse(self.validate("patient_state.labs.culture_result")[0])
+                self.assertFalse(self.validate("patient_state.labs.lactate_repeat")[0])
 
     def test_resulted_item_is_not_pending(self):
         self.mark_order_pending()
         self.payload["workup_state"]["items"][0]["result_status"] = "resulted"
-        self.assertFalse(self.validate("patient_state.labs.culture_result")[0])
+        self.assertFalse(self.validate("patient_state.labs.lactate_repeat")[0])
 
     def test_all_three_lab_mappings_require_observed_pending(self):
-        for leaf, item in (("culture_result", "blood_cultures"), ("lactate_repeat", "lactate_repeat"),
+        for leaf, item in (("lactate_repeat", "lactate_repeat"),
                            ("imaging_result", "source_imaging_or_sampling")):
             with self.subTest(leaf=leaf):
                 self.payload["workup_state"]["items"][0]["item"] = item
@@ -186,7 +196,7 @@ class ObservedPendingContractTests(unittest.TestCase):
                 self.assertTrue(self.validate("patient_state.labs." + leaf)[0])
 
     def test_malformed_observed_items_do_not_crash(self):
-        self.payload["workup_state"]["pending_workup"] = ["blood_cultures"]
+        self.payload["workup_state"]["pending_workup"] = ["lactate_repeat"]
         self.payload["workup_state"]["items"] = [None, "bad", {
             "item": [], "actual_order_status": "ordered", "result_status": "pending"}]
         self.assertFalse(self.validate("workup_state.pending_workup")[0])
@@ -209,7 +219,8 @@ class ObservedPendingContractTests(unittest.TestCase):
         reply = insufficient("patient_state.labs.lactate_initial")
         ok, errors = validate_insufficiency(reply, node(a4, "D2"), self.payload)
         self.assertFalse(ok)
-        self.assertTrue(any(error.startswith("V4b_field_is_present:") for error in errors))
+        # PY-216: still rejected (it cannot be waited for), now reported as never ordered.
+        self.assertTrue(any(error.startswith("V4b_not_ordered:") for error in errors))
         self.assertIsNone(a4.validate_d0(self.payload))
 
     def test_truly_missing_initial_lactate_keeps_alarm_route(self):
@@ -222,28 +233,28 @@ class ObservedPendingContractTests(unittest.TestCase):
 
     def test_legacy_unspecified_null_is_not_silently_reclassified(self):
         self.payload["workup_state"].pop("items")
-        self.assertTrue(self.validate("patient_state.labs.culture_result")[0])
+        self.assertTrue(self.validate("patient_state.labs.lactate_repeat")[0])
 
     def test_yana_legacy_result_rows_are_not_full_observed_order_records(self):
         self.payload["workup_state"] = {
             "items": [{"item": "serum_lactate", "status": "resulted", "result_time": 1}],
-            "pending_workup": ["blood_cultures"],
+            "pending_workup": ["lactate_repeat"],
         }
-        self.assertTrue(self.validate("patient_state.labs.culture_result")[0])
+        self.assertTrue(self.validate("patient_state.labs.lactate_repeat")[0])
         self.assertTrue(self.validate("workup_state.pending_workup")[0])
-        row = field_availability(self.payload, {"patient_state.labs.culture_result"})[0]
+        row = field_availability(self.payload, {"patient_state.labs.lactate_repeat"})[0]
         self.assertIsNone(row["observed_pending"])
 
     def test_future_order_cannot_establish_pending_at_current_checkpoint(self):
-        workup = build_workup_state(None, [{"item": "blood_cultures", "actual_order_status": "ordered",
+        workup = build_workup_state(None, [{"item": "lactate_repeat", "actual_order_status": "ordered",
                                           "order_time": 2, "result_status": "pending"}])
         self.payload["workup_state"] = workup_state_as_of(workup, 1, "C1")
-        self.assertFalse(self.validate("patient_state.labs.culture_result")[0])
+        self.assertFalse(self.validate("patient_state.labs.lactate_repeat")[0])
         self.assertFalse(self.validate("workup_state.pending_workup")[0])
 
     def test_availability_view_does_not_mutate_inputs(self):
         original = copy.deepcopy(self.payload)
-        field_availability(self.payload, {"patient_state.labs.culture_result", "workup_state.pending_workup"})
+        field_availability(self.payload, {"patient_state.labs.lactate_repeat", "workup_state.pending_workup"})
         self.assertEqual(original, self.payload)
 
     def test_counterfactual_requirements_still_apply(self):
@@ -258,14 +269,14 @@ class ObservedPendingContractTests(unittest.TestCase):
     def test_d3_yes_basis_cannot_bypass_observed_pending_check(self):
         reply = {"answer": "yes", "key_reasons": [], "unresolved_risks": [],
                  "missing_information": [], "escalation_trigger": None,
-                 "observation_basis": insufficient("patient_state.labs.culture_result")["blocking"][0],
+                 "observation_basis": insufficient("patient_state.labs.lactate_repeat")["blocking"][0],
                  "blocking": []}
         ok, errors = a4.validate_reply(reply, self.spec, self.payload)
         self.assertFalse(ok)
         self.assertTrue(any("observation_basis_V4b_pending_not_observed" in error for error in errors))
 
     def test_prompt_explains_same_availability_without_future_fields(self):
-        fields = {"workup_state.pending_workup", "patient_state.labs.culture_result"}
+        fields = {"workup_state.pending_workup", "patient_state.labs.lactate_repeat"}
         rows = field_availability(self.payload, fields)
         self.assertTrue(all(row["v4b_unresolved"] is False for row in rows))
         self.payload["truth"] = {"dsp_mortality_inhospital": "HIDDEN_OUTCOME_SENTINEL"}
@@ -278,7 +289,7 @@ class ObservedPendingContractTests(unittest.TestCase):
 
 
 LOCAL_RUN = Path(__file__).resolve().parent.parent / (
-    "local_pilot_vnext/runs/"
+    "RADAR_output/local_pilot_vnext/runs/"
     "2112fe65274e8c8b82347da13d2187d6e902b2a02cf04d51bcaa7ebaef3bcb96.json")
 
 

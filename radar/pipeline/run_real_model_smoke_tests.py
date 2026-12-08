@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """API-ready A2/A3/A4 smoke-test harness; dry-run never needs credentials."""
 from __future__ import annotations
-from radar import paths
 
 import argparse
 import json
@@ -16,6 +15,7 @@ from radar.agents import run_agent3
 from radar.agents import run_agent4
 from radar.agents import run_agent1
 from radar.common.run_provenance import model_runtime_metadata, new_run_metadata
+from radar.common import paths
 
 
 HERE = pathlib.Path(__file__).resolve().parent

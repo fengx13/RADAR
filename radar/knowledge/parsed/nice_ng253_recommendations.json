@@ -1,0 +1,140 @@
+[
+  {
+    "id": "nice_ng253_1_1_1",
+    "number": "1.1.1",
+    "nice_strength_wording": "directive",
+    "recommendation": "Think 'could this be sepsis?' if a person presents with symptoms or signs that indicate possible infection. [2016]"
+  },
+  {
+    "id": "nice_ng253_1_1_2",
+    "number": "1.1.2",
+    "nice_strength_wording": "directive",
+    "recommendation": "Take into account that people with sepsis may have non-specific, non-localised presentations, for example feeling very unwell, and may not have a high temperature. [2016]"
+  },
+  {
+    "id": "nice_ng253_1_4_1",
+    "number": "1.4.1",
+    "nice_strength_wording": "directive",
+    "recommendation": "Do not rely on fever or hypothermia alone to rule sepsis either in or out. [2016]"
+  },
+  {
+    "id": "nice_ng253_1_4_2",
+    "number": "1.4.2",
+    "nice_strength_wording": "directive",
+    "recommendation": "Take into account that some groups of people with sepsis may not develop a raised temperature. These include: • people who are older or very frail • people having treatment for cancer • people severely ill with sepsis • people with a spinal cord injury. [2016, amended 2024]"
+  },
+  {
+    "id": "nice_ng253_1_4_5",
+    "number": "1.4.5",
+    "nice_strength_wording": "directive",
+    "recommendation": "Interpret blood pressure in the context of a person's previous blood pressure, if known. Be aware that the presence of normal blood pressure does not exclude sepsis in young people. [2016]"
+  },
+  {
+    "id": "nice_ng253_1_4_6",
+    "number": "1.4.6",
+    "nice_strength_wording": "directive",
+    "recommendation": "Interpret a person's mental state in the context of their normal function and treat changes as being significant. [2016]"
+  },
+  {
+    "id": "nice_ng253_1_4_10",
+    "number": "1.4.10",
+    "nice_strength_wording": "directive",
+    "recommendation": "Take into account that if peripheral oxygen saturation is difficult to measure in a person with suspected sepsis, this may indicate poor peripheral circulation because of shock. [2016]"
+  },
+  {
+    "id": "nice_ng253_1_6_1",
+    "number": "1.6.1",
+    "nice_strength_wording": "directive",
+    "recommendation": "In people aged 16 or over, grade risk of severe illness or death from sepsis using the person's: • history • physical examination results (especially symptoms and signs of infection – in line with the recommendations on when to suspect sepsis) and • NEWS2 score. Interpret the NEWS2 scores within the context of the person's underlying physiology and comorbidities. [2024]"
+  },
+  {
+    "id": "nice_ng253_1_6_3",
+    "number": "1.6.3",
+    "nice_strength_wording": "consider",
+    "recommendation": "Consider evaluating the person's risk of severe illness or death from sepsis as being higher than suggested by their NEWS2 score alone if any of the following is present: • mottled or ashen appearance • non-blanching petechial or purpuric rash • cyanosis of skin, lips or tongue. [2024]"
+  },
+  {
+    "id": "nice_ng253_1_8_1",
+    "number": "1.8.1",
+    "nice_strength_wording": "directive",
+    "recommendation": "For people in hospital who have suspected infections: • start looking for the source of infection (see the section on finding and controlling the source of infection) • take microbiological and blood samples before giving an antimicrobial. See the UK standards for microbiology investigations. [2016, amended 2024]"
+  },
+  {
+    "id": "nice_ng253_1_8_2",
+    "number": "1.8.2",
+    "nice_strength_wording": "directive",
+    "recommendation": "For people aged 16 or over who are at high risk of severe illness or death from sepsis: • arrange for a clinician with core competencies in the care of acutely ill patients (FY2 level or above) to urgently assess the person's condition and think about alternative diagnoses to sepsis • carry out a venous blood test, including for: － blood gas, including glucose and lactate measurement － blood culture － full blood count － C-reactive protein － urea and electrolytes － creatinine － liver function tests － a clotting screen • consider procalcitonin testing [2026]"
+  },
+  {
+    "id": "nice_ng253_1_8_3",
+    "number": "1.8.3",
+    "nice_strength_wording": "directive",
+    "recommendation": "Give people aged 16 or over who are at high risk of severe illness or death from sepsis broad-spectrum intravenous antibiotic treatment, within 1 hour of calculating the person's NEWS2 score on initial assessment in the emergency department or on ward deterioration. Only give antibiotics if they have not been given before for this episode of sepsis (see recommendations 1.7.7 and 1.7.8 on managing the condition while awaiting transfer). Also see the recommendations on finding and controlling the source of infection and choice of antibiotic therapy. [2024]"
+  },
+  {
+    "id": "nice_ng253_1_8_4",
+    "number": "1.8.4",
+    "nice_strength_wording": "directive",
+    "recommendation": "Give an intravenous fluid bolus without delay (within 1 hour of identifying that they are at high risk) to people aged 16 or over with a high risk of severe illness or death from sepsis, unless contraindicated. [2025]"
+  },
+  {
+    "id": "nice_ng253_1_8_11",
+    "number": "1.8.11",
+    "nice_strength_wording": "directive",
+    "recommendation": "Discuss with the critical care team or, if not available, with the senior clinical decision maker: • whether vasopressors should be given and, if so • whether they should be started peripherally, if central access is not available. [2025]"
+  },
+  {
+    "id": "nice_ng253_1_8_13",
+    "number": "1.8.13",
+    "nice_strength_wording": "directive",
+    "recommendation": "If starting vasopressors peripherally: • follow local policies on choice of vasopressor, dose, concentration, and monitoring • ensure the peripheral line and cannula are visible and • monitor them for any signs of adverse events (in particular extravasation). [2025]"
+  },
+  {
+    "id": "nice_ng253_1_8_16",
+    "number": "1.8.16",
+    "nice_strength_wording": "directive",
+    "recommendation": "For people aged 16 or over with a medium risk of severe illness or death from sepsis: • carry out a venous blood test, including for: － blood gas, including glucose and lactate measurement － blood culture － full blood count － C-reactive protein － urea and electrolytes － creatinine － liver function tests － a clotting screen • consider procalcitonin testing [2026]"
+  },
+  {
+    "id": "nice_ng253_1_8_20",
+    "number": "1.8.20",
+    "nice_strength_wording": "directive",
+    "recommendation": "For people aged 16 or over with a medium risk of severe illness or death from sepsis and evidence of hypoperfusion (for example, lactate over 2 mmol/litre or evidence of acute kidney injury), treat their condition as if they were at high risk of severe illness or death from sepsis. [2025]"
+  },
+  {
+    "id": "nice_ng253_1_8_21",
+    "number": "1.8.21",
+    "nice_strength_wording": "consider",
+    "recommendation": "Consider giving intravenous fluids, after clinical assessment, to people aged 16 or over with a medium risk of severe illness or death from sepsis and no evidence of hypoperfusion. See the recommendations on type and volume of fluid. [2025]"
+  },
+  {
+    "id": "nice_ng253_1_8_22",
+    "number": "1.8.22",
+    "nice_strength_wording": "directive",
+    "recommendation": "For people aged 16 or over at low risk of severe illness or death from sepsis: • arrange for registered health practitioner review within 1 hour of the person being assessed as at low risk • perform blood tests if indicated. [2024]"
+  },
+  {
+    "id": "nice_ng253_1_11_1",
+    "number": "1.11.1",
+    "nice_strength_wording": "directive",
+    "recommendation": "Tailor investigations of the sources of infection to the person's clinical history and to findings from examination. [2016]"
+  },
+  {
+    "id": "nice_ng253_1_11_2",
+    "number": "1.11.2",
+    "nice_strength_wording": "consider",
+    "recommendation": "Consider urine analysis and chest X‑ray to identify the source of infection in all people with suspected sepsis. [2016]"
+  },
+  {
+    "id": "nice_ng253_1_11_3",
+    "number": "1.11.3",
+    "nice_strength_wording": "consider",
+    "recommendation": "Consider imaging of the abdomen and pelvis if no likely source of infection is identified after clinical examination and initial tests. [2016]"
+  },
+  {
+    "id": "nice_ng253_1_11_4",
+    "number": "1.11.4",
+    "nice_strength_wording": "directive",
+    "recommendation": "Involve the relevant surgical team early on if surgical or radiological intervention is suitable for the source of infection. The surgical team or interventional radiologist should: • seek senior advice about the timing of intervention • carry the intervention out as soon as possible, in line with the advice received. [2024]"
+  }
+]

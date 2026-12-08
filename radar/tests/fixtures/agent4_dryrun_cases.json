@@ -23,7 +23,7 @@
    "agent2": {"workup_recommendation": {}},
    "workup_state": {"pending_workup": []},
    "agent3": {"treatment_recommendation": {}},
-   "treatment_state": {"ongoing_treatment": [], "treatment_response_flag": "stable"},
+   "treatment_state": {"status": "valid", "antimicrobials": {"status": "unavailable"}, "fluids": {"status": "unavailable"}, "vasopressors": {"status": "unavailable"}, "respiratory_support": {"status": "unavailable"}, "ongoing_treatment": [], "treatment_response_flag": "stable"},
    "mock_llm_answers": {
     "D2": {"answer": "no", "key_reasons": [{"field": "agent1.tier", "detail": "low recognition tier"}], "unresolved_risks": [], "missing_information": [], "escalation_trigger": null, "blocking": []},
     "D3": {"answer": "no", "key_reasons": [{"field": "t1_state.vitals_trend", "detail": "stable trend"}], "unresolved_risks": [], "missing_information": [], "escalation_trigger": null, "blocking": []},

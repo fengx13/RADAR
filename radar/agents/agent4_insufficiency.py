@@ -17,6 +17,7 @@ state has been carried through the graph.
 """
 from __future__ import annotations
 
+
 from radar.common.field_addressing import canonical_field_path
 
 PENDING = {
@@ -118,6 +119,94 @@ def deployment_unavailable_fields(payload: dict | None) -> set:
     return {canonical_field_path(f) for f in fields if isinstance(f, str)}
 
 
+# Opt-in (PY-139, decided by Hema): how V4b reads treatment_state.ongoing_treatment.
+# "list" (default, unchanged): an empty list counts as missing, so the model may block on it.
+# "structural": in a valid treatment_state the list is present even when empty, because it
+# lists only treatments flagged active; [] means "none documented as active by the cutoff",
+# not a failed upstream layer. Component statuses stay visible to the model.
+# The run-level setting is read once at import (like common.paths), so prompt building and
+# offline pilot preparation never access the environment. A payload key overrides it.
+TREATMENT_PRESENCE_MODES = ("list", "structural")
+ONGOING_TREATMENT = "treatment_state.ongoing_treatment"
+RUN_TREATMENT_PRESENCE = "structural"   # fixed 2026-10-21 (simplification; was opt-in RADAR_A4_TREATMENT_PRESENCE)
+
+
+def treatment_presence_mode(payload: dict | None) -> str:
+    mode = (payload or {}).get("treatment_presence_mode") or RUN_TREATMENT_PRESENCE
+    if mode not in TREATMENT_PRESENCE_MODES:
+        raise ValueError(f"treatment_presence_mode must be one of {TREATMENT_PRESENCE_MODES}, got {mode!r}")
+    return mode
+
+
+# Structural mode, PY-139 (answers recorded 2026-10-17): how a missing medication record is read.
+# "none" (default): no antimicrobial/vasopressor record in a source that captures them
+# (Pyxis/eMAR, MC-MED orders) means none documented. "unknown": absence is not evidence, so the
+# empty ongoing-treatment list stays blockable (the earlier, conservative behaviour).
+ABSENT_MEDICATION_MODES = ("none", "unknown")
+RUN_ABSENT_MEDICATION = "none"   # fixed 2026-10-21 (was RADAR_A4_ABSENT_MEDICATION)
+MEDICATION_COMPONENTS = ("antimicrobials", "vasopressors")
+COURSE_COMPONENTS = MEDICATION_COMPONENTS + ("fluids", "respiratory_support")
+GIVEN_STATUSES = {"administered", "started", "completed", "dispensed_in_ed"}
+
+
+# Opt-in, PY-139: which fields unresolved_risks may name. "strict" (default): only paths present
+# in the payload. "registered": also a field from the node's blocking list that is absent from the
+# payload (e.g. patient_state.vitals_trend), to say that information is not available.
+# key_reasons stay strict in both modes.
+RISK_FIELD_MODES = ("strict", "registered")
+RUN_RISK_FIELDS = "registered"   # fixed 2026-10-21 (was opt-in RADAR_A4_RISK_FIELDS)
+
+
+def risk_field_mode(payload: dict | None) -> str:
+    mode = (payload or {}).get("risk_field_mode") or RUN_RISK_FIELDS
+    if mode not in RISK_FIELD_MODES:
+        raise ValueError(f"risk_field_mode must be one of {RISK_FIELD_MODES}, got {mode!r}")
+    return mode
+
+
+def absent_medication_mode(payload: dict | None) -> str:
+    mode = (payload or {}).get("absent_medication_mode") or RUN_ABSENT_MEDICATION
+    if mode not in ABSENT_MEDICATION_MODES:
+        raise ValueError(f"absent_medication_mode must be one of {ABSENT_MEDICATION_MODES}, got {mode!r}")
+    return mode
+
+
+def _absence_is_unknown(component: str, payload: dict) -> bool:
+    declared = deployment_unavailable_fields(payload)
+    if f"treatment_state.{component}" in declared:
+        return True
+    if component == "respiratory_support" and "patient_state.oxygen_requirement" in declared:
+        return True
+    return component in MEDICATION_COMPONENTS and absent_medication_mode(payload) == "unknown"
+
+
+def treatment_course(payload: dict) -> dict:
+    """A4-derived course status per observed-treatment component (structural mode only).
+
+    active | given | ordered_not_given | recorded | none_documented | unknown.
+    Read from the observed components; the observed records themselves are not changed.
+    A started antimicrobial course ("given") counts as ongoing treatment for disposition.
+    """
+    state = (payload or {}).get("treatment_state") or {}
+    course = {}
+    for component in COURSE_COMPONENTS:
+        record = state.get(component)
+        status = record.get("status") if isinstance(record, dict) else None
+        if not isinstance(record, dict):
+            course[component] = "unknown"
+        elif status == "unavailable":
+            course[component] = "unknown" if _absence_is_unknown(component, payload) else "none_documented"
+        elif record.get("active") is True or status in {"active", "ongoing"}:
+            course[component] = "active"
+        elif record.get("administered") is True or status in GIVEN_STATUSES:
+            course[component] = "given"
+        elif record.get("administered") is False or (isinstance(status, str) and status.startswith("ordered")):
+            course[component] = "ordered_not_given"
+        else:
+            course[component] = "recorded"
+    return course
+
+
 def resolve(payload: dict, path: str):
     """Resolve a dotted path. Missing path returns _MISSING; None is still empty."""
     cur = payload
@@ -147,6 +236,12 @@ def is_pending_or_empty(value) -> bool:
         return False
     status = value.get("status", value.get("result_status"))
     return status in {"pending", "not_yet_assessable", "unavailable"} and value.get("value") in (None, "")
+
+
+def not_ordered(value) -> bool:
+    """PY-216: a structured result that was never ordered at this checkpoint (status unavailable, no value)."""
+    return (isinstance(value, dict) and value.get("status", value.get("result_status")) == "unavailable"
+            and value.get("value") in (None, ""))
 
 
 def pending_evidence(field: str, value, payload: dict) -> bool | None:
@@ -206,6 +301,13 @@ def is_unresolved_field(field: str, value, payload: dict | None = None) -> bool:
         if evidence is False:
             return False
         return is_pending_or_empty(value)
+    if (field == ONGOING_TREATMENT and isinstance(value, list)
+            and treatment_presence_mode(payload) == "structural"
+            and resolve(payload or {}, "treatment_state.status") == "valid"):
+        course = treatment_course(payload)
+        # Present unless a medication's status is unknown (absent_medication_mode="unknown"
+        # or a declared deployment gap); then the model may still block on it.
+        return any(course[c] == "unknown" for c in MEDICATION_COMPONENTS)
     if is_empty(value):
         return True
     if field == "patient_state.oxygen_requirement" and isinstance(value, dict):
@@ -278,7 +380,11 @@ def validate_insufficiency(reply: dict, node: dict, payload: dict):
         value = resolve(payload, field)
         unresolved = is_unresolved_field(canonical, value, payload)
         if not unresolved:
-            if canonical in CANONICAL_PENDING and pending_evidence(canonical, value, payload) is False:
+            if not_ordered(value):
+                # PY-216: never ordered (status "unavailable", no value): it will not arrive, so waiting
+                # for it cannot be the reason; reported as such instead of "field is present".
+                failures.append(f"V4b_not_ordered:{field}")
+            elif canonical in CANONICAL_PENDING and pending_evidence(canonical, value, payload) is False:
                 failures.append(f"V4b_pending_not_observed:{field}")
             else:
                 failures.append(f"V4b_field_is_present:{field}={value!r}")

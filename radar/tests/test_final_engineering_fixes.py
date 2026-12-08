@@ -22,13 +22,18 @@ def node(node_id="R2"):
     return dict(run_agent1.GRAPH["nodes"][node_id], id=node_id)
 
 
+def synthetic_case():
+    from radar.pipeline.run_pipeline_vnext import load_cases
+    return load_cases(run_agent1.paths.FIXTURES / "pipeline_synthetic_cases.json")[0]
+
+
 def reply(statement_id, quote, *, field="supporting_evidence"):
     value = {
         "answer": "no",
         "supporting_evidence": [],
         "opposing_evidence": [],
         "missing_information": [],
-        "confidence": "moderate",
+        "confidence_pct": 60,
     }
     value[field] = [{
         "patient_finding": "synthetic finding",
@@ -136,12 +141,10 @@ class TestAgent1CanonicalQuoteHydration(unittest.TestCase):
         self.assertEqual(hydrated["opposing_evidence"][0]["quote"], run_agent1.STMTS[second]["statement"])
 
     def test_hydration_provenance_is_recorded_in_trace(self):
-        if not run_agent1.CASES:
-            self.skipTest("needs the local phase0 pilot cases (patient data, RADAR_input/MIMIC)")
         current_node = node("R1")
         sid = current_node["scope"][0]
         model_reply = reply(sid, "model wording")
-        case = copy.deepcopy(run_agent1.CASES[0])
+        case = synthetic_case()
         args = SimpleNamespace(
             dry_run=False,
             model="fixture",
@@ -180,7 +183,7 @@ class TestAgent1LeadingAlternativeContract(unittest.TestCase):
             "supporting_evidence": [],
             "opposing_evidence": [],
             "missing_information": [],
-            "confidence": "moderate",
+            "confidence_pct": 60,
         }
         if include:
             value["leading_alternative"] = (
@@ -229,15 +232,13 @@ class TestAgent1LeadingAlternativeContract(unittest.TestCase):
         )
 
     def test_r3_prompt_and_schema_explicitly_require_field(self):
-        if not run_agent1.CASES:
-            self.skipTest("needs the local phase0 pilot cases (patient data, RADAR_input/MIMIC)")
         self.assertIn('"leading_alternative"', run_agent1.SYSTEM)
         for node_id in ("R3a", "R3b"):
             with self.subTest(node_id=node_id):
                 current_node = node(node_id)
                 prompt = run_agent1.user_prompt(
                     current_node,
-                    run_agent1.CASES[0],
+                    synthetic_case(),
                     run_agent1.materials(current_node),
                 )
                 self.assertIn("MUST include BOTH `answer` and `leading_alternative`", prompt)

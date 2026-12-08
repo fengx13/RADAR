@@ -44,15 +44,43 @@ def _checkpoint_policy(observed: dict) -> tuple[bool | None, str]:
     return None, "unresolved: integration metadata do not safely establish checkpoint eligibility"
 
 
-def build_agent1_context(agent1_run: dict | None, decision_time: str = "T0") -> dict:
-    """Expose only the approved recognition result to downstream agents."""
+def agent1_leading_alternative(agent1_run: dict | None):
+    """The named leading alternative from the last R3 node Agent 1 answered (None if it answered none)."""
+    found = None
+
+    def search(obj):
+        nonlocal found
+        if isinstance(obj, dict):
+            if isinstance(obj.get("leading_alternative"), str):
+                found = obj["leading_alternative"]
+            for value in obj.values():
+                search(value)
+        elif isinstance(obj, list):
+            for value in obj:
+                search(value)
+
+    for entry in (agent1_run or {}).get("trace") or []:
+        if isinstance(entry, dict) and str(entry.get("node", "")).startswith("R3"):
+            search(entry)
+    return found
+
+
+def build_agent1_context(agent1_run: dict | None, decision_time: str = "T0",
+                         include_alternative: bool = False) -> dict:
+    """Expose only the approved recognition result to downstream agents.
+
+    include_alternative (PY-162, off by default) adds Agent 1's named leading alternative diagnosis.
+    """
     result = _agent_result(agent1_run)
-    return {
+    context = {
         "tier": result.get("tier"),
         "shock_concern": result.get("shock_concern"),
         "decision_time": decision_time,
         "provenance": "agent1_model_output",
     }
+    if include_alternative:
+        context["leading_alternative"] = agent1_leading_alternative(agent1_run)
+    return context
 
 
 def assemble_t0_agent4_state(
@@ -175,6 +203,10 @@ def build_workup_state(agent2_run: dict | None, observed_items: list[dict] | Non
                 "observed_ehr", note="observed workup event supplied by integration input"
             ),
         }
+        # PY-147: the result's own flag, reference range and laboratory comment, only when recorded.
+        for key in ("abnormal_flag", "reference_range", "comment"):
+            if observed.get(key) is not None:
+                entry[key] = copy.deepcopy(observed[key])
         entry["checkpoint_eligible"], entry["checkpoint_eligibility_reason"] = _checkpoint_policy(observed)
         items.append(entry)
 
@@ -284,7 +316,23 @@ def workup_state_as_of(workup_state: dict, cutoff_time: Any, checkpoint_id: str 
         result_time = item.get("result_available_time")
         original_provenance = copy.deepcopy(item.get("provenance") or provenance("unavailable"))
 
-        if order_time is not None and not time_at_or_before(order_time, cutoff_time):
+        # Result annotations share the result's availability; they are not early patient facts.
+        if (item.get("result_status") != "resulted"
+                or not time_at_or_before(result_time, cutoff_time)
+                or (order_time is not None and not time_at_or_before(order_time, cutoff_time))):
+            for key in ("abnormal_flag", "reference_range", "comment"):
+                if key in item:
+                    item[key] = None
+
+        # A future result alone does not establish an order at this cutoff.
+        no_visible_occurrence = (
+            item.get("actual_order_status") in {"ordered", "collected", "pending", "resulted"}
+            and not time_at_or_before(order_time, cutoff_time)
+            and not time_at_or_before(sample_time, cutoff_time)
+            and not (item.get("result_status") == "resulted"
+                     and time_at_or_before(result_time, cutoff_time))
+        )
+        if (order_time is not None and not time_at_or_before(order_time, cutoff_time)) or no_visible_occurrence:
             item.update({
                 "actual_order_status": "unavailable",
                 "order_time": None,
@@ -293,7 +341,10 @@ def workup_state_as_of(workup_state: dict, cutoff_time: Any, checkpoint_id: str 
                 "result_available_time": None,
                 "value": None,
                 "result_summary": None,
-                "provenance": provenance("unavailable", note="workup order was not visible at this checkpoint"),
+                "provenance": provenance(
+                    "unavailable", note="no observed order, sample or available result by this checkpoint"
+                    if no_visible_occurrence else "workup order was not visible at this checkpoint"
+                ),
             })
             excluded += 1
             continue
@@ -422,6 +473,56 @@ def sofa_from_checkpoint(investigations: dict, vitals: dict, on_vasopressor: boo
     }
 
 
+VITAL_TREND_FIELDS = ("sbp", "map", "resp_rate", "spo2", "heart_rate")
+
+
+def _vital_change(latest: Any, earlier: Any) -> float | None:
+    numeric = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (latest, earlier))
+    return round(latest - earlier, 2) if numeric else None
+
+
+def _vitals_trend(vital_events: list[dict], cutoff_time: Any) -> dict:
+    """Numbers-only vital-sign trend from the measurements visible by the cutoff (PY-159).
+
+    Per vital: count, latest value and time, and with two or more measurements the first and
+    previous values, their times and the changes. No direction labels or thresholds. With fewer
+    than two measurements of every vital the trend is pending; later measurements are never used.
+    """
+    boundary = _time_key(cutoff_time)
+    trend: dict[str, Any] = {}
+    for field in VITAL_TREND_FIELDS:
+        series = []
+        for event in vital_events:
+            key = _time_key(event.get("measurement_time"))
+            if (event.get(field) is None or key is None or boundary is None or key[0] != boundary[0]
+                    or not event_visible_at(event, "measurement_time", cutoff_time)):
+                continue
+            series.append((key[1], event))
+        if not series:
+            continue
+        series.sort(key=lambda pair: pair[0])
+        first, latest = series[0][1], series[-1][1]
+        item = {"n": len(series), "latest": latest[field], "latest_time": latest.get("measurement_time")}
+        if len(series) >= 2:
+            previous = series[-2][1]
+            item.update({
+                "first": first[field], "first_time": first.get("measurement_time"),
+                "previous": previous[field], "previous_time": previous.get("measurement_time"),
+                "change_since_previous": _vital_change(latest[field], previous[field]),
+                "change_since_first": _vital_change(latest[field], first[field]),
+            })
+        trend[field] = item
+    if not trend:
+        return {"status": "unavailable", "value": None,
+                "provenance": provenance("unavailable", note="no vital-sign measurement visible by checkpoint cutoff")}
+    if all(item["n"] < 2 for item in trend.values()):
+        return {"status": "pending", "value": None, "reason": "a trend needs at least two measurements of a vital sign",
+                "provenance": provenance("pending", note="only one measurement per vital sign visible by checkpoint cutoff")}
+    return {"status": "available", **trend,
+            "provenance": provenance("deterministic_derived",
+                                     note="computed from recorded ED vital signs visible by checkpoint cutoff; numbers only")}
+
+
 def assemble_checkpoint_state(
     event_data: dict | None,
     workup_state: dict,
@@ -459,6 +560,8 @@ def assemble_checkpoint_state(
     latest_vital = _latest_event(vital_events, "measurement_time", cutoff_time)
     if latest_vital is not None and "trend" in latest_vital:
         state["vitals_trend"] = latest_vital.get("trend")
+    elif vital_events:
+        state["vitals_trend"] = _vitals_trend(vital_events, cutoff_time)
     excluded["vitals"] = _excluded_count(vital_events, "measurement_time", cutoff_time)
 
     respiratory_events = events.get("respiratory_support") or []
@@ -588,9 +691,9 @@ def assemble_checkpoint_state(
     available = {
         item["item"]: {
             key: copy.deepcopy(item.get(key))
-            for key in ("value", "unit", "abnormal_flag", "result_summary", "sample_time",
-                        "result_available_time", "provenance")
-            if key != "abnormal_flag" or item.get(key) is not None
+            for key in ("value", "unit", "abnormal_flag", "reference_range", "comment", "result_summary",
+                        "sample_time", "result_available_time", "provenance")
+            if key not in {"abnormal_flag", "reference_range", "comment"} or item.get(key) is not None
         }
         for item in snapshot.get("items", [])
         if item.get("result_status") == "resulted"
@@ -651,6 +754,17 @@ def build_treatment_state(observed: dict | None, as_of_time: Any) -> dict:
         if latest.get("active") is True or latest.get("status") in {"active", "ongoing"}:
             ongoing.append(label)
 
+    # PY-147: other ED medications (not antimicrobials, vasopressors or IV fluids), every one given or
+    # ordered by the decision time, in time order. Listed only; no course or response is derived.
+    other_entries = source.get("other_medications") or []
+    other = []
+    for entry in other_entries:
+        if event_visible_at(entry, "event_time", as_of_time):
+            item = copy.deepcopy(entry)
+            item["provenance"] = _temporal_provenance(item, "event_time", as_of_time)
+            other.append(item)
+    excluded["other_medications"] = len(other_entries) - len(other)
+
     response_events = source.get("treatment_response") or []
     response = _latest_event(response_events, "assessment_time", as_of_time)
     excluded["treatment_response"] = _excluded_count(response_events, "assessment_time", as_of_time)
@@ -676,6 +790,7 @@ def build_treatment_state(observed: dict | None, as_of_time: Any) -> dict:
 
     state = {
         **components,
+        **({"other_medications": other} if "other_medications" in source else {}),
         "ongoing_treatment": ongoing,
         "treatment_response_flag": response_state,
         "treatment_response": response_detail,

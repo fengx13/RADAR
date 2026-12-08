@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Regression tests for the targeted failure-mode audit."""
 from __future__ import annotations
-from radar import paths
 
 import json
 import pathlib
 import sys
 import unittest
+from radar.common import paths
 
 
 HERE = pathlib.Path(__file__).resolve().parent
-ROOT = paths.ROOT
+ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 from radar.agents import run_agent4  # noqa: E402

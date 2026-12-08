@@ -1,0 +1,20 @@
+{
+  "id": "kdigo_aki_table2",
+  "stages": [
+    {
+      "stage": 1,
+      "serum_creatinine": "1.5–1.9 times baseline OR ≥0.3 mg/dl (≥26.5 μmol/l) increase",
+      "urine_output": "<0.5 ml/kg/h for 6–12 hours"
+    },
+    {
+      "stage": 2,
+      "serum_creatinine": "2.0–2.9 times baseline",
+      "urine_output": "<0.5 ml/kg/h for ≥12 hours"
+    },
+    {
+      "stage": 3,
+      "serum_creatinine": "3.0 times baseline OR increase in serum creatinine to ≥4.0 mg/dl (≥353.6 μmol/l) OR initiation of renal replacement therapy OR, in patients <18 years, decrease in eGFR to <35 ml/min per 1.73 m2",
+      "urine_output": "<0.3 ml/kg/h for ≥24 hours OR anuria for ≥12 hours"
+    }
+  ]
+}

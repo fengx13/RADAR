@@ -21,6 +21,10 @@ def record(module, response):
     acc["prompt_tokens"] += getattr(usage, "prompt_tokens", 0) or 0
     acc["completion_tokens"] += getattr(usage, "completion_tokens", 0) or 0
     acc["total_tokens"] += getattr(usage, "total_tokens", 0) or 0
+    cached = getattr(getattr(usage, "prompt_tokens_details", None), "cached_tokens", None)
+    acc["cache_read_tokens"] = acc.get("cache_read_tokens", 0) + (cached or 0)
+    created = getattr(getattr(response, "provider_usage", None), "cache_creation_input_tokens", None)
+    acc["cache_write_tokens"] = acc.get("cache_write_tokens", 0) + (created if isinstance(created, int) else 0)
     details = getattr(usage, "completion_tokens_details", None)
     acc["reasoning_tokens"] += (getattr(details, "reasoning_tokens", 0) or 0) if details is not None else 0
 

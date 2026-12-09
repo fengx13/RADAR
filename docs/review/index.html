@@ -679,7 +679,7 @@ function renderTabs(){const n=t=>scoredIds().filter(id=>allDone(t,id)).length;
 function renderHome(){const n=t=>scoredIds().reduce((s,id)=>s+TP.filter((_,i)=>isDone(t,id,i)).length,0);
  app.innerHTML=`<div class="panel"><h2>Welcome, and thank you for reviewing RADAR</h2>
  <p>RADAR is a decision-support tool for possible sepsis in the emergency department. With this review we want to learn <b>whether RADAR helps in clinical care, and how much</b>. You manage real, de-identified emergency department visits on your own, then look at the same visits with RADAR's card. The first ${REAL?REAL.practice.size:5} are practice patients and are not scored. Thank you for your time.</p>
- <p class="small muted">Signed in as reviewer ${esc(REAL?REAL.clinician:"")}${REAL&&REAL.test?" (test account: a few test patients; the Reviewers' progress tab shows everyone's progress)":""}. The visits come from research databases (MIMIC-IV-ED, MC-MED) under a data use agreement: please do not copy, save or share patient information. Your answers are saved in this browser as you enter them; you can stop and come back. <a href="#" id="signout">Use a different access code</a></p>
+ <p class="small muted">Signed in as reviewer ${esc(REAL?REAL.clinician:"")}${REAL&&REAL.test?" (test account: a few test patients; the Reviewers' progress tab shows everyone's progress)":""}. The visits come from research databases (MIMIC-IV-ED, MC-MED) under a data use agreement: please do not copy, save or share patient information. ${REAL&&REAL.sync?"Your answers are saved as you enter them, in this browser and on the review server; you can stop and come back on any computer with the same code and email.":"Your answers are saved in this browser as you enter them; you can stop and come back."} <a href="#" id="signout">Use a different access code</a></p>
  ${LIVE_URL&&!REAL?`<label style="display:block;max-width:420px;margin-top:8px">Live RADAR access code <span class="small muted">(from the RADAR team; leave empty to use the cards run in advance)</span><input type="password" id="r-code" value="${esc(S.liveCode||"")}" autocomplete="off"></label>`:""}</div>
  <div class="cards">
   <button type="button" class="card" data-t="guide"><span class="cn">1</span><b>Tutorial and calibration</b><span>How the review works, what each score means, and a few examples to align the scores. About 5 minutes.</span><span class="cgo">${S.calib.done?"Done · open again":"Start here"}</span></button>
@@ -1016,7 +1016,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-09T23:21:18Z";
+const BUILD="real-2 2026-12-09T23:26:15Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}

@@ -138,6 +138,7 @@ span.tpb{display:inline-block;border:1px solid var(--line);background:var(--surf
 .cards.two{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0}.card.static{cursor:default;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
 .calcard{margin-top:16px}h3.rech{margin-top:18px;border-top:1px dashed var(--line);padding-top:10px}details.rec{border:1px dashed var(--line);border-radius:8px;padding:4px 10px;margin:6px 0}details.pn.none summary b{color:var(--muted)}.side{max-height:calc(100vh - 16px);overflow:auto}#app>.panel+.panel{margin-top:16px}
 .mkl.mkn{padding:0;background:none;box-shadow:none}.mkl.mkn b{background:var(--o-blue);color:#fff;min-width:24px;height:24px;line-height:24px;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.3)}.mklist{position:absolute;left:8px;right:8px;margin:0;padding:10px 12px;list-style:none;background:var(--surface);border:1px solid var(--o-blue);border-radius:8px;font-size:13.5px;line-height:1.45}.mklist li{margin:3px 0}.mklist b{display:inline-block;background:var(--o-blue);color:#fff;border-radius:999px;min-width:20px;text-align:center;margin-right:4px;font-size:12px}
+table.pg{border-collapse:collapse;width:100%;font-size:14px}table.pg th,table.pg td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}table.pg th{font-weight:600}
 </style>
 </head><body>
 
@@ -670,7 +671,7 @@ function openOwnTab(){const c=S.cur.own;if(c){show("own",c.id,c.i);return}const 
 
 /* ---------- header ---------- */
 function renderTabs(){const n=t=>scoredIds().filter(id=>allDone(t,id)).length;
- tabsEl.innerHTML=`<button type="button" class="tab ${S.tab==="home"?"on":""}" data-t="home">Home</button><button type="button" class="tab ${S.tab==="guide"?"on":""}" data-t="guide">1 · Tutorial and calibration</button><button type="button" class="tab ${S.tab==="own"?"on":""}" data-t="own">2 · On your own <span class="cnt">${n("own")}/${nScored()}</span></button><button type="button" class="tab ${S.tab==="radar"?"on":""}" data-t="radar">3 · With RADAR <span class="cnt">${n("radar")}/${nScored()}</span></button><span class="grow"></span>${S.nSubmit?`<span class="small muted" id="sub-note">Submitted ${S.nSubmit}× · last ${new Date(S.submittedAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span> `:""}<button type="button" class="primary" id="submit">${S.nSubmit?"Submit again":"Submit"}</button>`;
+ tabsEl.innerHTML=`<button type="button" class="tab ${S.tab==="home"?"on":""}" data-t="home">Home</button><button type="button" class="tab ${S.tab==="guide"?"on":""}" data-t="guide">1 · Tutorial and calibration</button><button type="button" class="tab ${S.tab==="own"?"on":""}" data-t="own">2 · On your own <span class="cnt">${n("own")}/${nScored()}</span></button><button type="button" class="tab ${S.tab==="radar"?"on":""}" data-t="radar">3 · With RADAR <span class="cnt">${n("radar")}/${nScored()}</span></button>${REAL&&REAL.test?`<button type="button" class="tab ${S.tab==="progress"?"on":""}" data-t="progress">Reviewers' progress</button>`:""}<span class="grow"></span>${S.nSubmit?`<span class="small muted" id="sub-note">Submitted ${S.nSubmit}× · last ${new Date(S.submittedAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span> `:""}<button type="button" class="primary" id="submit">${S.nSubmit?"Submit again":"Submit"}</button>`;
  tabsEl.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{const t=b.dataset.t;if(t==="own")openOwnTab();else if(t==="radar")openRadarTab();else setTab(t)});
  tabsEl.querySelector("#submit").onclick=submitDialog}
 
@@ -678,7 +679,7 @@ function renderTabs(){const n=t=>scoredIds().filter(id=>allDone(t,id)).length;
 function renderHome(){const n=t=>scoredIds().reduce((s,id)=>s+TP.filter((_,i)=>isDone(t,id,i)).length,0);
  app.innerHTML=`<div class="panel"><h2>Welcome, and thank you for reviewing RADAR</h2>
  <p>RADAR is a decision-support tool for possible sepsis in the emergency department. With this review we want to learn <b>whether RADAR helps in clinical care, and how much</b>. You manage real, de-identified emergency department visits on your own, then look at the same visits with RADAR's card. The first ${REAL?REAL.practice.size:5} are practice patients and are not scored. Thank you for your time.</p>
- <p class="small muted">Signed in as reviewer ${esc(REAL?REAL.clinician:"")}${REAL&&REAL.test?" (test account: all visits)":""}. The visits come from research databases (MIMIC-IV-ED, MC-MED) under a data use agreement: please do not copy, save or share patient information. Your answers are saved in this browser as you enter them; you can stop and come back. <a href="#" id="signout">Use a different access code</a></p>
+ <p class="small muted">Signed in as reviewer ${esc(REAL?REAL.clinician:"")}${REAL&&REAL.test?" (test account: a few test patients; the Reviewers' progress tab shows everyone's progress)":""}. The visits come from research databases (MIMIC-IV-ED, MC-MED) under a data use agreement: please do not copy, save or share patient information. Your answers are saved in this browser as you enter them; you can stop and come back. <a href="#" id="signout">Use a different access code</a></p>
  ${LIVE_URL?`<label style="display:block;max-width:420px;margin-top:8px">Live RADAR access code <span class="small muted">(from the RADAR team; leave empty to use the cards run in advance)</span><input type="password" id="r-code" value="${esc(S.liveCode||"")}" autocomplete="off"></label>`:""}</div>
  <div class="cards">
   <button type="button" class="card" data-t="guide"><span class="cn">1</span><b>Tutorial and calibration</b><span>How the review works, what each score means, and a few examples to align the scores. About 5 minutes.</span><span class="cgo">${S.calib.done?"Done · open again":"Start here"}</span></button>
@@ -948,41 +949,74 @@ function renderWork(tab){const c=S.cur[tab];if(!c){tab==="own"?openOwnTab():setT
   modal(rest.length?`<h2>${pnm(id)} is done with RADAR</h2><p>${rest.length} patient${rest.length>1?"s are":" is"} not yet finished on your own; they open here once they are.</p>`:`<h2>All patients are done with RADAR</h2><p>Thank you. Press <b>Submit</b> at the top right to send your results.</p>`,rest.length?[{label:"Go to tab 2 · On your own",primary:true,fn:()=>{const x=rest[0];show("own",x,firstOpen("own",x))}}]:[{label:"Close"},{label:"Submit",primary:true,fn:submitDialog}]);render()}}
 
 function render(){if(!REAL){document.body.classList.add("compact");statusEl.hidden=true;if(S.tab==="guide"){renderLoginTabs();renderGuide()}else renderLogin();return}renderTabs();document.body.classList.add("compact");statusEl.hidden=S.tab==="home";
- if(S.tab==="guide")renderGuide();else if(S.tab==="own"||S.tab==="radar")renderWork(S.tab);else renderHome()}
+ if(S.tab==="guide")renderGuide();else if(S.tab==="own"||S.tab==="radar")renderWork(S.tab);else if(S.tab==="progress"&&REAL.test)renderProgress();else renderHome()}
+/* real-2: read-only progress of every reviewer, for test accounts; counts and dates from the server, no answers */
+async function renderProgress(){statusEl.hidden=true;
+ app.innerHTML=`<div class="panel"><h2>Reviewers' progress</h2><p class="small muted">Read only. Taken from the answers each reviewer has saved; time points are counted over the reviewer's scored patients (practice patients are not counted).</p><p><button type="button" id="pg-r">Refresh</button> <span class="small muted" id="pg-t">Loading…</span></p><div id="pg-b"></div></div>`;
+ app.querySelector("#pg-r").onclick=renderProgress;
+ let j;try{const r=await fetch(REAL_URL+"/review/progress",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:REAL.code,email:REAL.email||undefined})});if(!r.ok)throw new Error(r.status);j=await r.json()}
+ catch(e){const t=app.querySelector("#pg-t");if(t)t.textContent="Could not load the progress ("+String(e.message||e)+"). Please try again in a minute.";return}
+ if(S.tab!=="progress")return;
+ const d=x=>x?new Date(x).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}):"–";
+ const rows=j.reviewers.map(w=>`<tr><td><b>${esc(w.clinician)}</b></td><td>${w.name?esc(w.name)+(w.title?`<br><span class="small muted">${esc(w.title)}</span>`:""):`<span class="muted">${w.started?"(no name yet)":"–"}</span>`}</td><td>${w.emails}</td>
+  <td>${w.started?(w.calibration_done?"Done":"Not yet"):"–"}</td><td>${w.own_visits_done} of ${w.visits}<br><span class="small muted">${w.own_timepoints} of ${w.visits*5} time points</span></td>
+  <td>${w.radar_visits_done} of ${w.visits}<br><span class="small muted">${w.radar_timepoints} of ${w.visits*5} time points</span></td><td>${w.submissions||"–"}${w.submissions?`<br><span class="small muted">${d(w.last_submitted)}</span>`:""}</td><td>${d(w.last_saved)}</td></tr>`).join("");
+ app.querySelector("#pg-b").innerHTML=`<div style="overflow-x:auto"><table class="pg"><thead><tr><th>Reviewer</th><th>Name</th><th>Emails registered</th><th>Calibration</th><th>On your own<br><span class="small muted">patients finished</span></th><th>With RADAR<br><span class="small muted">patients finished</span></th><th>Submitted</th><th>Last saved</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+ app.querySelector("#pg-t").textContent="Updated "+new Date().toLocaleTimeString()}
 
 /* ===================== Saving and sending ===================== */
 const SEND_URL="https://script.google.com/macros/s/AKfycbxA62PI2MjBe_kUB02AY-V1ELp77v9Gk9lly_xnEUPJGjvIZMFb_mO-KuNi1kHagHnW/exec";
 function payload(){const ev=(tab,id)=>{const x=simFor(tab,id,5);return {events:x.events,results:x.results.map(r=>({name:r.name,at:r.at})),vitals:REAL?undefined:VT.map(x.vital)}};
  const st=JSON.parse(JSON.stringify({...S,liveCode:undefined,liveCards:undefined}));
- return {tool:"RADAR clinician review",version:REAL?"real-1":"sim-9",clinician:REAL?REAL.clinician:null,testAccount:REAL?REAL.test:null,practice:REAL?[...REAL.practice]:[],sentAt:new Date().toISOString(),submissionNo:S.nSubmit||1,liveMode:!!LIVE_URL,...st,
+ return {tool:"RADAR clinician review",version:REAL?"real-1":"sim-9",clinician:REAL?REAL.clinician:null,email:REAL&&REAL.email?REAL.email:null,testAccount:REAL?REAL.test:null,practice:REAL?[...REAL.practice]:[],sentAt:new Date().toISOString(),submissionNo:S.nSubmit||1,liveMode:!!LIVE_URL,...st,
   progress:Object.fromEntries(S.order.map(id=>[id,{own:TP.map((_,i)=>isDone("own",id,i)),radar:TP.map((_,i)=>isDone("radar",id,i))}])),
   course:Object.fromEntries(S.order.filter(id=>isDone("own",id,0)).map(id=>[id,{own:ev("own",id),withRadar:allDone("own",id)&&isDone("radar",id,0)?ev("radar",id):null}]))}}
 async function sendResults(){if(!SEND_URL)return false;try{await fetch(SEND_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload())});return true}catch(e){return false}}
-async function save(loud){if(!REAL)return;try{localStorage.setItem(realKey()||KEY,JSON.stringify(S));statusEl.textContent="Saved in this browser "+new Date().toLocaleTimeString()}catch(e){statusEl.textContent="This browser cannot keep answers; please finish in one sitting."}}
+async function save(loud){if(!REAL)return;S.savedAt=new Date().toISOString();try{localStorage.setItem(realKey()||KEY,JSON.stringify(S));statusEl.textContent="Saved in this browser "+new Date().toLocaleTimeString()}catch(e){statusEl.textContent="This browser cannot keep answers; please finish in one sitting."}pushSoon()}
 function download(){const data=payload();const blob=new Blob([JSON.stringify(data,null,1)],{type:"application/json"});const a=document.createElement("a");
  const nm=(S.reviewer.name||"reviewer").replace(/[^A-Za-z0-9]+/g,"_");a.href=URL.createObjectURL(blob);a.download=`RADAR_review_${nm}_sim9.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
-function submitDialog(){leave();const cnt=t=>scoredIds().reduce((s,id)=>s+TP.filter((_,i)=>isDone(t,id,i)).length,0),o=cnt("own"),r=cnt("radar");closeModal();
+/* real-2: the reviewer's details are asked for in full at the first submission; after that only the name is
+   confirmed, and the full form opens again only if the reviewer says the details are not theirs or are incomplete */
+const reviewerDone=()=>{const w=S.reviewer||{};return !!(w.name&&w.title&&w.affiliation&&w.specialty&&w.years!=null&&w.years!=="")};
+async function finishSubmit(){S.submitted=true;S.nSubmit=(S.nSubmit||(S.submittedAt?1:0))+1;S.submittedAt=new Date().toISOString();S.sent=await sendResults();if(!S.sent)download();await save();closeModal();
+  modal(`<h2>Thank you</h2><p>${S.sent?"Your results have been sent to the RADAR team. Your answers are still here: you can keep working and press Submit again at any time.":"Your results could not be sent automatically, so a file was downloaded. Please email it to the RADAR team."}</p><p><button type="button" id="dl">Download a copy of my results</button></p>`,[{label:"Close",primary:true}]);const d=document.getElementById("dl");if(d)d.onclick=download;render()}
+function submitDialog(){if(!reviewerDone())return submitFull();leave();const cnt=t=>scoredIds().reduce((s,id)=>s+TP.filter((_,i)=>isDone(t,id,i)).length,0),o=cnt("own"),r=cnt("radar");closeModal();
+ const w=S.reviewer,m=document.createElement("div");m.className="modal";m.id="modal";
+ m.innerHTML=`<div class="mbox" role="dialog" aria-modal="true"><h2>Submit your results</h2><p>Done so far: <b>${o} of ${nScored()*5}</b> time points on your own and <b>${r} of ${nScored()*5}</b> with RADAR. We use your latest submission.</p>
+  <p>Submitting as <b>${esc(w.name)}</b> <span class="muted">(${esc(w.title)}, ${esc(w.affiliation)})</span>. Is this you?</p>
+  <label class="other">Any other comment for the RADAR team <span class="small muted">(optional)</span><textarea id="s-cm">${esc(S.comment||"")}</textarea></label>
+  <div class="actions"><span><button type="button" id="s-edit">No, change my details</button></span><span><button type="button" id="s-no">Go back</button> <button type="button" class="primary" id="s-yes">Yes, submit</button></span></div></div>`;
+ document.body.appendChild(m);m.querySelector("#s-yes").focus();
+ m.querySelector("#s-no").onclick=()=>{S.comment=m.querySelector("#s-cm").value;save();closeModal()};
+ m.querySelector("#s-edit").onclick=()=>{S.comment=m.querySelector("#s-cm").value;closeModal();submitFull()};
+ m.querySelector("#s-yes").onclick=async()=>{S.comment=m.querySelector("#s-cm").value;await finishSubmit()}}
+function submitFull(){leave();const cnt=t=>scoredIds().reduce((s,id)=>s+TP.filter((_,i)=>isDone(t,id,i)).length,0),o=cnt("own"),r=cnt("radar");closeModal();
  const m=document.createElement("div");m.className="modal";m.id="modal";
  m.innerHTML=`<div class="mbox" role="dialog" aria-modal="true"><h2>Submit your results</h2><p>Done so far: <b>${o} of ${nScored()*5}</b> time points on your own and <b>${r} of ${nScored()*5}</b> with RADAR. You can submit at any time, finished or not, and as many times as you like. Your answers stay here, and we use your latest submission.${S.nSubmit?` (Submitted ${S.nSubmit} time${S.nSubmit>1?"s":""} so far.)`:""}</p>
-  <label style="display:block">Your name<input type="text" id="s-name" value="${esc(S.reviewer.name||"")}" autocomplete="name"></label>
+  <p class="small muted" style="margin-bottom:4px">About you. We use these details to describe the reviewers in the paper. You only need to enter them once: at later submissions we only ask you to confirm your name.</p>
+  <label style="display:block">Full name <span class="small muted">(as it should appear in print)</span><input type="text" id="s-name" value="${esc(S.reviewer.name||"")}" autocomplete="name"></label>
+  <label style="display:block">Degrees and title <span class="small muted">(for example: MD, Assistant Professor)</span><input type="text" id="s-title" value="${esc(S.reviewer.title||"")}"></label>
+  <label style="display:block">Affiliation <span class="small muted">(department and institution)</span><input type="text" id="s-aff" value="${esc(S.reviewer.affiliation||"")}" autocomplete="organization"></label>
+  <label style="display:block">Specialty<input type="text" id="s-spec" value="${esc(S.reviewer.specialty||"")}"></label>
+  <label style="display:block;max-width:260px">Years in practice since residency<input type="number" min="0" max="60" step="1" id="s-years" value="${esc(String(S.reviewer.years??""))}"></label>
   <label class="other">Any other comment for the RADAR team <span class="small muted">(optional)</span><textarea id="s-cm">${esc(S.comment||"")}</textarea></label>
   <p class="err" id="s-e"></p><div class="actions"><span></span><span><button type="button" id="s-no">Go back</button> <button type="button" class="primary" id="s-yes">Submit my results</button></span></div></div>`;
  document.body.appendChild(m);m.querySelector("#s-name").focus();
- m.querySelector("#s-no").onclick=()=>{S.reviewer.name=m.querySelector("#s-name").value.trim();S.comment=m.querySelector("#s-cm").value;save();closeModal()};
- m.querySelector("#s-yes").onclick=async()=>{const nm=m.querySelector("#s-name").value.trim();if(!nm){m.querySelector("#s-e").textContent="Please enter your name.";return}
-  S.reviewer.name=nm;S.comment=m.querySelector("#s-cm").value;S.submitted=true;S.nSubmit=(S.nSubmit||(S.submittedAt?1:0))+1;S.submittedAt=new Date().toISOString();S.sent=await sendResults();if(!S.sent)download();await save();closeModal();
-  modal(`<h2>Thank you</h2><p>${S.sent?"Your results have been sent to the RADAR team. Your answers are still here: you can keep working and press Submit again at any time.":"Your results could not be sent automatically, so a file was downloaded. Please email it to the RADAR team."}</p><p><button type="button" id="dl">Download a copy of my results</button></p>`,[{label:"Close",primary:true}]);const d=document.getElementById("dl");if(d)d.onclick=download;render()}}
+ const who=()=>{const g=k=>m.querySelector("#s-"+k).value.trim(),y=g("years");return {...S.reviewer,name:g("name"),title:g("title"),affiliation:g("aff"),specialty:g("spec"),years:y===""?null:Number(y)}};
+ m.querySelector("#s-no").onclick=()=>{S.reviewer=who();S.comment=m.querySelector("#s-cm").value;save();closeModal()};
+ m.querySelector("#s-yes").onclick=async()=>{const w=who();if(!w.name||!w.title||!w.affiliation||!w.specialty||w.years===null||!(w.years>=0&&w.years<=60)){m.querySelector("#s-e").textContent="Please fill in your name, degrees and title, affiliation, specialty and years in practice.";return}
+  S.reviewer=w;S.comment=m.querySelector("#s-cm").value;await finishSubmit()}}
 const RS=document.getElementById("restart");
 function restartUI(){RS.innerHTML=`<button type="button" id="rs-btn">Start over</button>`;RS.querySelector("#rs-btn").onclick=()=>{
  RS.innerHTML=`<span class="small">Clear all your answers and start again?</span> <button type="button" id="rs-no">Cancel</button> <button type="button" class="primary" id="rs-yes">Yes, start over</button>`;
  RS.querySelector("#rs-no").onclick=restartUI;
- RS.querySelector("#rs-yes").onclick=()=>{S=fresh();setCase(S.order[0]);tp=0;try{localStorage.removeItem(realKey()||KEY)}catch(e){};restartUI();render();scrollTo(0,0);statusEl.textContent="Started a new review."}}}
+ RS.querySelector("#rs-yes").onclick=()=>{S=fresh();setCase(S.order[0]);tp=0;try{localStorage.removeItem(realKey()||KEY)}catch(e){};restartUI();render();scrollTo(0,0);statusEl.textContent="Started a new review.";save()}}}
 restartUI();
 /* saved answers are restored after sign-in (realLoad) */
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-1 2026-12-06T23:58:39Z";
+const BUILD="real-2 2026-12-09T22:58:13Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -999,7 +1033,8 @@ function askLiveCode(){let v="";
  i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();const p=document.querySelector("#modal button.primary");if(p)p.click()}};i.focus()}
 if(LIVE_URL&&!S.liveCode&&!S.liveSkip)setTimeout(askLiveCode,300);
 checkVersion();
-window.addEventListener("beforeunload",()=>{leave();try{localStorage.setItem(realKey()||KEY,JSON.stringify(S))}catch(e){}});
+window.addEventListener("beforeunload",()=>{leave();try{localStorage.setItem(realKey()||KEY,JSON.stringify(S))}catch(e){}
+ if(REAL&&REAL.sync&&!REAL.conflict&&pushDirty)try{fetch(REAL_URL+"/review/state",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json"},body:pushBody()})}catch(e){}});
 
 /* ===================== Real visits (PY-232) =====================
    The page asks the review server for the reviewer's visits with their access code (POST /review/visits). Visits come as
@@ -1008,7 +1043,24 @@ window.addEventListener("beforeunload",()=>{leave();try{localStorage.setItem(rea
    not have is shown as "No result in the record". No visit data is kept in this browser; only the reviewer's answers. */
 var REAL=null;
 const REAL_URL=(()=>{try{const u=new URLSearchParams(location.search).get("server");if(u){const x=new URL(u);if(x.protocol==="https:"||["localhost","127.0.0.1"].includes(x.hostname))return x.origin}}catch(e){}return "https://radar-live-p7zhf7a3ta-uc.a.run.app"})();
-const CODE_KEY="radar-review-code";
+const CODE_KEY="radar-review-code",EMAIL_KEY="radar-review-email";
+/* real-2: answers are also saved on the review server, so a reviewer can continue on any device. The copy sent holds
+   answers and timings only (never the live-RADAR code). Each save names the revision it started from; if the server
+   already has a newer one (another device or tab), nothing is overwritten and the reviewer is asked to reload. */
+let pushT=null,pushBusy=false,pushDirty=false;
+const syncCopy=()=>{const o={...S};delete o.liveCode;delete o.liveSkip;return o};
+const pushBody=()=>JSON.stringify({code:REAL.code,email:REAL.email||undefined,rev:REAL.rev,state:syncCopy()});
+function pushSoon(){if(!REAL||!REAL.sync||REAL.conflict)return;pushDirty=true;clearTimeout(pushT);pushT=setTimeout(pushState,2500)}
+async function pushState(){if(!REAL||!REAL.sync||REAL.conflict||!pushDirty)return;if(pushBusy){clearTimeout(pushT);pushT=setTimeout(pushState,1500);return}
+ pushBusy=true;pushDirty=false;
+ try{const r=await fetch(REAL_URL+"/review/state",{method:"POST",headers:{"Content-Type":"application/json"},body:pushBody()});
+  if(r.status===409){REAL.conflict=true;syncConflict()}
+  else if(r.ok){REAL.rev=(await r.json()).rev;statusEl.textContent="Saved and synced "+new Date().toLocaleTimeString()}
+  else throw new Error("server "+r.status)}
+ catch(e){pushDirty=true;statusEl.textContent="Saved in this browser; not yet synced, will try again";clearTimeout(pushT);pushT=setTimeout(pushState,30000)}
+ pushBusy=false}
+function syncConflict(){modal(`<h2>Your answers were updated somewhere else</h2><p>This review was continued on another device or in another browser tab after this page was opened. To avoid losing those answers, this page will now load the latest saved version.</p><p class="small muted">Anything entered here in the last few seconds may need to be entered again.</p>`,
+ [{label:"Load the latest version",primary:true,fn:()=>{try{localStorage.removeItem(realKey())}catch(e){}REAL=null;location.reload()}}])}
 const realKey=()=>REAL?"radar-review-real1-"+REAL.clinician:null;
 const isPractice=id=>!!(REAL&&REAL.practice.has(id));
 const scoredIds=()=>S.order.filter(id=>!isPractice(id));
@@ -1091,33 +1143,41 @@ document.addEventListener("toggle",e=>{const d=e.target;if(!d||!d.dataset||!d.da
  const a=A(tab,c.id)[c.i];if(!a)return;a.peek=a.peek||[];a.peek.push({what:d.dataset.peek,at:new Date().toISOString(),saved:!!a.done});saveSoon()},true);
 
 /* ----- signing in with the access code ----- */
-async function realFetch(code){const r=await fetch(REAL_URL+"/review/visits",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code})});
- if(r.status===401)throw new Error("code");if(r.status===429)throw new Error("many");if(!r.ok)throw new Error("server "+r.status);return r.json()}
-function realLoad(j,code){const seen=new Set(),tut=[],vis=[];
+async function realFetch(code,email){const r=await fetch(REAL_URL+"/review/visits",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code,email:email||undefined})});
+ if(r.status===401){let w="code";try{if((await r.json()).error==="email")w="email"}catch(e){}throw new Error(w)}if(r.status===429)throw new Error("many");if(!r.ok)throw new Error("server "+r.status);return r.json()}
+function realLoad(j,code,email){const seen=new Set(),tut=[],vis=[];
  (j.tutorial||[]).forEach(v=>{if(!seen.has(v.id)){seen.add(v.id);tut.push(realToCase(v,true))}});
  (j.visits||[]).forEach(v=>{if(!seen.has(v.id)){seen.add(v.id);vis.push(realToCase(v,false))}});
  CASES.splice(0,CASES.length,...tut,...vis);
- REAL={clinician:j.clinician,test:!!j.test,version:j.version,order:[...tut,...vis].map(c=>c.id),practice:new Set(tut.map(c=>c.id))};
- try{localStorage.setItem(CODE_KEY,code)}catch(e){}
+ REAL={clinician:j.clinician,test:!!j.test,version:j.version,order:[...tut,...vis].map(c=>c.id),practice:new Set(tut.map(c=>c.id)),code,email:email||"",sync:"rev" in j,rev:j.rev||0};
+ try{localStorage.setItem(CODE_KEY,code);if(email)localStorage.setItem(EMAIL_KEY,email);else localStorage.removeItem(EMAIL_KEY)}catch(e){}
  S=fresh();
- try{const v=localStorage.getItem(realKey());if(v){const o=JSON.parse(v);if(o.v===9&&o.order&&o.order.length===REAL.order.length&&o.order.every(byId)){S={...S,...o};statusEl.textContent="Picked up where you left off."}}}catch(e){}
+ const fits=o=>o&&o.v===9&&o.order&&o.order.length===REAL.order.length&&o.order.every(byId);
+ let loc=null;try{const v=localStorage.getItem(realKey());if(v){const o=JSON.parse(v);if(fits(o))loc=o}}catch(e){}
+ const srv=fits(j.state)?j.state:null;
+ /* the newer of the two copies wins; a browser copy without a time stamp (made before real-2) counts as older than a server copy */
+ if(srv&&(!loc||!loc.savedAt||(srv.savedAt||"")>=loc.savedAt)){S={...S,...srv};if(loc&&loc.liveCode)S.liveCode=loc.liveCode;if(loc&&loc.liveSkip)S.liveSkip=loc.liveSkip;
+  try{localStorage.setItem(realKey(),JSON.stringify(S))}catch(e){}statusEl.textContent="Loaded your saved answers."}
+ else if(loc){S={...S,...loc};statusEl.textContent="Picked up where you left off.";pushSoon()}
  setCase(S.order[0]);tp=0;render()}
 function renderLoginTabs(){tabsEl.innerHTML=`<button type="button" class="tab ${S.tab!=="guide"?"on":""}" data-t="home">Home</button><button type="button" class="tab ${S.tab==="guide"?"on":""}" data-t="guide">Tutorial and score definitions</button>`;
  tabsEl.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;render();scrollTo(0,0)})}
-function renderLogin(msg,busy){S.tab="home";renderLoginTabs();
+function renderLogin(msg,busy,keep){S.tab="home";renderLoginTabs();
  app.innerHTML=`<div class="panel"><h2>Welcome, and thank you for reviewing RADAR</h2>
  <p>RADAR is a decision-support tool for possible sepsis in the emergency department. With this review we want to learn <b>whether RADAR helps in clinical care, and how much</b>. You will manage real, de-identified emergency department visits on your own, then look at the same visits with RADAR's output.</p>
  <label style="display:block;max-width:420px;margin-top:10px">Your access code <span class="small muted">(from the RADAR team)</span><input type="password" id="lg-code" autocomplete="off" ${busy?"disabled":""}></label>
+ <label style="display:block;max-width:420px;margin-top:10px">Your email <span class="small muted">(the address at which the RADAR team wrote to you; it identifies you in this review, so please always use this same address)</span><input type="email" id="lg-email" autocomplete="email" ${busy?"disabled":""}></label>
  <p><button type="button" class="primary" id="lg-go" ${busy?"disabled":""}>${busy?"Loading your patients…":"Open my patients"}</button></p><p class="err" id="lg-e">${msg?esc(msg):""}</p>
- <p class="small muted">The visits come from research databases (MIMIC-IV-ED, MC-MED) under a data use agreement: please do not copy, save or share any patient information shown here. Your access code works only for your own patients.</p></div>`;
- const i=app.querySelector("#lg-code"),go=async()=>{const v=i.value.trim();if(!v){app.querySelector("#lg-e").textContent="Please enter your access code.";return}await realSignIn(v)};
- app.querySelector("#lg-go").onclick=go;i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}};if(!busy)i.focus()}
-async function realSignIn(code,quiet){renderLogin("",true);
- try{realLoad(await realFetch(code),code)}
- catch(e){const m=String(e.message||e);if(m==="code")try{localStorage.removeItem(CODE_KEY)}catch(x){}
-  renderLogin(m==="code"?(quiet?"":"This access code was not recognized. Please check it and try again."):m==="many"?"Too many attempts from this network. Please wait an hour and try again.":"The review server could not be reached. Please check your connection and try again in a minute.")}}
-function realSignOut(){try{localStorage.removeItem(CODE_KEY)}catch(e){}REAL=null;S=fresh();render()}
-function realBoot(){let c=null;try{c=localStorage.getItem(CODE_KEY)}catch(e){}if(c)realSignIn(c,true);else render()}
+ <p class="small muted">The visits come from research databases (MIMIC-IV-ED, MC-MED) under a data use agreement: please do not copy, save or share any patient information shown here. You will see only your own patients. Your answers are saved on the review server as you go, so you can continue on another computer with the same code and email.</p></div>`;
+ const i=app.querySelector("#lg-code"),em=app.querySelector("#lg-email"),go=async()=>{const v=i.value.trim(),m=em.value.trim();if(!v){app.querySelector("#lg-e").textContent="Please enter your access code.";return}await realSignIn(v,m)};
+ if(keep){i.value=keep.code||"";em.value=keep.email||""}
+ app.querySelector("#lg-go").onclick=go;[i,em].forEach(x=>x.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}});if(!busy)(keep&&keep.code?em:i).focus()}
+async function realSignIn(code,email,quiet){renderLogin("",true);
+ try{realLoad(await realFetch(code,email),code,email)}
+ catch(e){const m=String(e.message||e);if(m==="code")try{localStorage.removeItem(CODE_KEY);localStorage.removeItem(EMAIL_KEY)}catch(x){}
+  renderLogin(m==="email"?"This email is not on the reviewer list. Please use the address at which the RADAR team wrote to you, or contact the team.":m==="code"?(quiet?"":"This access code was not recognized. Please check it and try again."):m==="many"?"Too many attempts from this network. Please wait an hour and try again.":"The review server could not be reached. Please check your connection and try again in a minute.",false,m==="email"?{code,email}:null)}}
+function realSignOut(){clearTimeout(pushT);try{localStorage.removeItem(CODE_KEY);localStorage.removeItem(EMAIL_KEY)}catch(e){}REAL=null;S=fresh();render()}
+function realBoot(){let c=null,m="";try{c=localStorage.getItem(CODE_KEY);m=localStorage.getItem(EMAIL_KEY)||""}catch(e){}if(c)realSignIn(c,m,true);else render()}
 
 realBoot();
 

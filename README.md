@@ -4,6 +4,8 @@ RADAR is a research system for the emergency-department sepsis pathway. Four age
 
 [Interactive demo](https://fengx13.github.io/RADAR/) · [Clinician review](https://fengx13.github.io/RADAR/review/) · [Guideline graphs](https://fengx13.github.io/RADAR/kg/)
 
+Access Code: 6N7eUNbU4JzSsFWf
+
 ## Install and run offline
 
 Use Python 3.10 or newer. From a fresh checkout, activate a virtual environment and install the package:

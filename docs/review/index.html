@@ -630,7 +630,7 @@ function simFor(tab,id,upto){const c=byId(id),sim=simulate(decs(tab,id,upto),c),
 const carry=(p,keepConf)=>({...blank(),tier:p.tier||"",dx:[...(p.dx||[])],dxOther:p.dxOther||"",dispo:p.dispo||"",tx:p.tx&&p.tx.vaso?{vaso:clone(p.tx.vaso)}:{},conf:keepConf?p.conf:null});
 function ensure(tab,id,i){const L=A(tab,id);if(L[i])return L[i];
  if(tab==="own")L[i]=i===0?blank():carry(L[i-1]||L[0]||blank());
- else{L[i]={...clone(A("own",id)[i]),done:false,stale:false,radarRating:null,seconds:0};delete L[i].skipped}
+ else{L[i]={...clone(A("own",id)[i]||(isPractice(id)?ensure("own",id,i):blank())),done:false,stale:false,radarRating:null,seconds:0};delete L[i].skipped;delete L[i].sig;delete L[i].snap}
  return L[i]}
 
 /* ---------- small helpers ---------- */
@@ -652,7 +652,7 @@ function show(tab,id,i){whyArm=true;leave();ensure(tab,id,i);S.cur[tab]={id,i};S
 
 /* ---------- moving between patients and time points ---------- */
 function go(tab,id,i){
- if(tab==="radar"&&!allDone("own",id)){const k=firstOpen("own",id);
+ if(tab==="radar"&&gated(id)&&!allDone("own",id)){const k=firstOpen("own",id);
   modal(`<h2>Finish this patient on your own first</h2><p>We found that you have not completed <b>${pnm(id)}</b> at <b>${TP[k]}</b> on your own. RADAR's card for a patient is shown only after all five time points are done without it.</p><p><a href="#" data-go="own|${id}|${k}">Go to ${pnm(id)} · ${TP[k]} (on your own)</a></p>`,[{label:"Close"}]);return}
  if(i>0&&!isDone(tab,id,0)){modal(`<h2>Please start at T0</h2><p>T0 for ${pnm(id)} is not done yet. Please answer T0 first.</p>`,[{label:"Go to T0",primary:true,fn:()=>show(tab,id,0)}]);return}
  const open=TP.map((_,k)=>k).filter(k=>k<i&&!isDone(tab,id,k));
@@ -661,29 +661,33 @@ function go(tab,id,i){
    [{label:"No, let me choose",fn:()=>modal(`<h2>Where do you want to go?</h2><ul>${open.map(k=>`<li><a href="#" data-go="${tab}|${id}|${k}">${TP[k]}</a></li>`).join("")}</ul>`,[{label:"Cancel"}])},
     {label:"Yes, skip and go to "+TP[i],primary:true,fn:()=>{const L=A(tab,id);open.forEach(k=>{L[k]=tab==="own"?{...carry(L[0],true),done:true,skipped:true,seconds:0}:{...clone(A("own",id)[k]),done:true,skipped:true,radarRating:null,seconds:0}});show(tab,id,i)}}]);return}
  show(tab,id,i)}
-function openRadarTab(){const enter=()=>{S.radarWarned=true;const ok=S.order.filter(id=>allDone("own",id));
-  if(!ok.length){const id=(S.cur.own&&S.cur.own.id)||S.order[0],k=firstOpen("own",id);
+function openRadarTab(){if(S.prac&&S.tab!=="own"&&S.tab!=="radar")S.prac=false;
+ const enter=()=>{if(!S.prac)S.radarWarned=true;const ok=shownIds().filter(id=>!gated(id)||allDone("own",id));
+  if(!ok.length){const id=(S.cur.own&&shownIds().includes(S.cur.own.id)&&S.cur.own.id)||shownIds()[0],k=firstOpen("own",id);
    modal(`<h2>Nothing to show yet</h2><p>We found that you have not completed <b>${pnm(id)}</b> at <b>${TP[k]}</b> on your own. Please go back and finish; RADAR's card for a patient appears after all five time points are done without it.</p><p><a href="#" data-go="own|${id}|${k}">Go to ${pnm(id)} · ${TP[k]} (on your own)</a></p>`,[{label:"Close"}]);save();return}
   const c=S.cur.radar&&ok.includes(S.cur.radar.id)?S.cur.radar:null,id=c?c.id:(ok.find(x=>!allDone("radar",x))||ok[0]);show("radar",id,c?c.i:firstOpen("radar",id))};
- if(S.radarWarned){enter();return}
+ if(S.radarWarned||S.prac){enter();return}
  modal(`<h2>Before you open RADAR</h2><p>Please use this tab <b>only after you have finished a patient on your own</b>. Once you have seen RADAR's card for a patient, your own answers for that patient can no longer count as independent.</p>`,[{label:"Cancel"},{label:"I understand, continue",primary:true,fn:enter}])}
-function openOwnTab(){const c=S.cur.own;if(c){show("own",c.id,c.i);return}const id=S.order.find(x=>!allDone("own",x))||S.order[0];show("own",id,firstOpen("own",id))}
+function openOwnTab(){if(S.prac&&S.tab!=="own"&&S.tab!=="radar")S.prac=false;const c=S.cur.own;if(c&&shownIds().includes(c.id)){show("own",c.id,c.i);return}const id=shownIds().find(x=>!allDone("own",x))||shownIds()[0];show("own",id,firstOpen("own",id))}
+function openPractice(){S.prac=true;const ids=practiceIds();if(!ids.length){S.prac=false;openOwnTab();return}
+ const c=S.cur.own&&ids.includes(S.cur.own.id)?S.cur.own:null;if(c){show("own",c.id,c.i);return}const id=ids.find(x=>!allDone("own",x))||ids[0];show("own",id,firstOpen("own",id))}
+function openScored(t){S.prac=false;S.tab="home";t==="radar"?openRadarTab():openOwnTab()}
 
 /* ---------- header ---------- */
 function renderTabs(){const n=t=>scoredIds().filter(id=>allDone(t,id)).length;
- tabsEl.innerHTML=`<button type="button" class="tab ${S.tab==="home"?"on":""}" data-t="home">Home</button><button type="button" class="tab ${S.tab==="guide"?"on":""}" data-t="guide">1 · Tutorial and calibration</button><button type="button" class="tab ${S.tab==="own"?"on":""}" data-t="own">2 · On your own <span class="cnt">${n("own")}/${nScored()}</span></button><button type="button" class="tab ${S.tab==="radar"?"on":""}" data-t="radar">3 · With RADAR <span class="cnt">${n("radar")}/${nScored()}</span></button>${REAL&&REAL.test?`<button type="button" class="tab ${S.tab==="progress"?"on":""}" data-t="progress">Reviewers' progress</button>`:""}<span class="grow"></span>${S.nSubmit?`<span class="small muted" id="sub-note">Submitted ${S.nSubmit}× · last ${new Date(S.submittedAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span> `:""}<button type="button" class="primary" id="submit">${S.nSubmit?"Submit again":"Submit"}</button>`;
- tabsEl.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{const t=b.dataset.t;if(t==="own")openOwnTab();else if(t==="radar")openRadarTab();else setTab(t)});
+ tabsEl.innerHTML=`<button type="button" class="tab ${S.tab==="home"?"on":""}" data-t="home">Home</button><button type="button" class="tab ${S.tab==="guide"?"on":""}" data-t="guide">1 · Tutorial and calibration</button>${REAL&&practiceIds().length?`<button type="button" class="tab ${S.prac&&(S.tab==="own"||S.tab==="radar")?"on":""}" data-t="prac">Practice <span class="cnt">${practiceIds().filter(id=>allDone("own",id)).length}/${practiceIds().length}</span></button>`:""}<button type="button" class="tab ${S.tab==="own"&&!S.prac?"on":""}" data-t="own">2 · On your own <span class="cnt">${n("own")}/${nScored()}</span></button><button type="button" class="tab ${S.tab==="radar"&&!S.prac?"on":""}" data-t="radar">3 · With RADAR <span class="cnt">${n("radar")}/${nScored()}</span></button>${REAL&&REAL.test?`<button type="button" class="tab ${S.tab==="progress"?"on":""}" data-t="progress">Reviewers' progress</button>`:""}<span class="grow"></span>${S.nSubmit?`<span class="small muted" id="sub-note">Submitted ${S.nSubmit}× · last ${new Date(S.submittedAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span> `:""}<button type="button" class="primary" id="submit">${S.nSubmit?"Submit again":"Submit"}</button>`;
+ tabsEl.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{const t=b.dataset.t;if(t==="prac")openPractice();else if(t==="own"||t==="radar")openScored(t);else{S.prac=false;setTab(t)}});
  tabsEl.querySelector("#submit").onclick=submitDialog}
 
 /* ---------- home ---------- */
 function renderHome(){const n=t=>scoredIds().reduce((s,id)=>s+TP.filter((_,i)=>isDone(t,id,i)).length,0);
  app.innerHTML=`<div class="panel"><h2>Welcome, and thank you for reviewing RADAR</h2>
- <p>RADAR is a decision-support tool for possible sepsis in the emergency department. With this review we want to learn <b>whether RADAR helps in clinical care, and how much</b>. You manage real, de-identified emergency department visits on your own, then look at the same visits with RADAR's card. The first ${REAL?REAL.practice.size:5} are practice patients and are not scored. Thank you for your time.</p>
+ <p>RADAR is a decision-support tool for possible sepsis in the emergency department. With this review we want to learn <b>whether RADAR helps in clinical care, and how much</b>. You manage real, de-identified emergency department visits on your own, then look at the same visits with RADAR's card. ${REAL&&REAL.practice.size?`Start with the ${REAL.practice.size} practice patients in the <b>Practice</b> tab: they are not scored, and there you can open RADAR's card at any time. Your own patients are in tabs 2 and 3.`:""} Thank you for your time.</p>
  <p class="small muted">Signed in as reviewer ${esc(REAL?REAL.clinician:"")}${REAL&&REAL.test?" (test account: a few test patients; the Reviewers' progress tab shows everyone's progress)":""}. The visits come from research databases (MIMIC-IV-ED, MC-MED) under a data use agreement: please do not copy, save or share patient information. ${REAL&&REAL.sync?"Your answers are saved as you enter them, in this browser and on the review server; you can stop and come back on any computer with the same code and email.":"Your answers are saved in this browser as you enter them; you can stop and come back."} <a href="#" id="signout">Use a different access code</a></p>
  ${LIVE_URL&&!REAL?`<label style="display:block;max-width:420px;margin-top:8px">Live RADAR access code <span class="small muted">(from the RADAR team; leave empty to use the cards run in advance)</span><input type="password" id="r-code" value="${esc(S.liveCode||"")}" autocomplete="off"></label>`:""}</div>
  <div class="cards">
   <button type="button" class="card" data-t="guide"><span class="cn">1</span><b>Tutorial and calibration</b><span>How the review works, what each score means, and a few examples to align the scores. About 5 minutes.</span><span class="cgo">${S.calib.done?"Done · open again":"Start here"}</span></button>
-  <button type="button" class="card" data-t="own"><span class="cn">2</span><b>On your own</b><span>${REAL?REAL.practice.size+" practice patients first (not scored), then your "+nScored()+" patients":"Five patients"}, five time points each (T0 to 6 h). Results of the tests you order are shown as recorded.</span><span class="cgo">${n("own")} of ${nScored()*5} time points done</span></button>
+  <button type="button" class="card" data-t="own"><span class="cn">2</span><b>On your own</b><span>${REAL?"Your "+nScored()+" patients":"Five patients"}, five time points each (T0 to 6 h). Results of the tests you order are shown as recorded.</span><span class="cgo">${n("own")} of ${nScored()*5} time points done</span></button>
   <button type="button" class="card" data-t="radar"><span class="cn">3</span><b>With RADAR</b><span>The same patients with RADAR's card. A patient opens here after you have finished it on your own.</span><span class="cgo">${n("radar")} of ${nScored()*5} time points done</span></button>
  </div>`;
  const so=app.querySelector("#signout");if(so)so.onclick=e=>{e.preventDefault();realSignOut()};
@@ -889,7 +893,7 @@ function ehrHtml(){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,L=(EHR[CASE.id]||[])
  return `<h3>Other information in the record</h3><ul class="small">${L.map(([t,w,x])=>`<li class="${tp>0&&t>prev?"new":""}">${t===0?"T0":t.toFixed(1)+" h"} · <b>${esc(w)}:</b> ${esc(x)}</li>`).join("")}</ul>`}
 /* ---------- the two working tabs ---------- */
 function bindCopy(){app.querySelectorAll("button.cp").forEach(b=>b.onclick=async()=>{const t=b.dataset.copy;try{await navigator.clipboard.writeText(t);b.textContent="Copied"}catch(e){b.textContent=t}setTimeout(()=>{b.textContent="Copy to search"},1800)})}
-function sideHtml(tab){return `<nav class="side" aria-label="Patients">${S.order.map((id,n)=>{const c=byId(id),lock=tab==="radar"&&!allDone("own",id),cur=S.cur[tab];
+function sideHtml(tab){return `<nav class="side" aria-label="Patients">${S.prac?`<p class="small" style="margin:0 0 8px"><b>Practice patients</b> · not scored. Here you can open RADAR's card at any time.</p>`:""}${shownIds().map((id,n)=>{const c=byId(id),lock=tab==="radar"&&gated(id)&&!allDone("own",id),cur=S.cur[tab];
   return `<div class="pt ${cur&&cur.id===id?"on":""} ${lock?"lock":""}" data-pt="${id}" role="button" tabindex="0" title="Open this patient where you left off"><div class="ptn">${pnm(id)}${lock?` <span class="small muted">· finish on your own first</span>`:""}</div><div class="ptt small">${esc(c.title)}</div><div class="tps">${TP.map((t,i)=>{const a=A(tab,id)[i];return `<button type="button" data-id="${id}" data-i="${i}" class="tpb ${cur&&cur.id===id&&cur.i===i?"on":""} ${a&&a.done?"done":""} ${a&&(a.stale||a.redo)?"stale":""}" title="${a&&(a.stale||a.redo)?"An earlier time point changed: please do this one again":a&&a.done?"Done":"Not done"}">${t}</button>`}).join("")}</div></div>`}).join("")}
   <p class="small muted">Green = saved. <span class="stalekey">Dashed</span> = an earlier time point changed; please do it again.</p></nav>`}
 function renderWork(tab){const c=S.cur[tab];if(!c){tab==="own"?openOwnTab():setTab("home");return}
@@ -908,7 +912,7 @@ function renderWork(tab){const c=S.cur[tab];if(!c){tab==="own"?openOwnTab():setT
    <div id="notice"></div>
    <div class="actions" style="margin-top:12px"><span>${tp>0?`<button type="button" id="back">Back to ${TP[tp-1]}</button>`:""}</span><span><button type="button" class="primary" id="next">${tp<4?"Save and go to "+TP[tp+1]:"Save this patient"}</button></span></div></div></div></div></div></div>`;
  const form=app.querySelector("#form");const rer=()=>{const y=scrollY;form.innerHTML=formHtml9(a,tab,sim);app.querySelector("#notice").innerHTML="";scrollTo(0,y)};
- const locked=tab==="own"&&!!(S.seen&&S.seen[id]);
+ const locked=tab==="own"&&gated(id)&&!!(S.seen&&S.seen[id]);
  const later=tab==="own"?TP.map((_,k)=>k).filter(k=>k>tp&&isDone("own",id,k)):[];
  if(locked){form.querySelectorAll("input,textarea").forEach(x=>x.disabled=true);app.querySelectorAll(".panel .other textarea").forEach(x=>x.disabled=true);const nx=app.querySelector("#next");nx.hidden=true;
   app.querySelector("#notice").innerHTML=`<div class="notice">You have opened RADAR for this patient, so the answers you gave on your own can no longer be changed. Continue with this patient in tab 3.</div>`}
@@ -919,6 +923,8 @@ function renderWork(tab){const c=S.cur[tab];if(!c){tab==="own"?openOwnTab():setT
     [{label:"Keep it as it is",fn:()=>{asking=false}},{label:"Yes, change "+TP[tp],primary:true,fn:()=>{const L=A("own",id);a.done=false;a.redo=true;later.forEach(k=>{L[k].done=false;L[k].redo=true;L[k].why={tp,parts:[]}});save();render()}}])};
   ["mousedown","keydown","click"].forEach(ev=>form.addEventListener(ev,guard,true));app.querySelectorAll(".panel>.other textarea").forEach(x=>["mousedown","keydown"].forEach(ev=>x.addEventListener(ev,guard,true)))}
  bindForm(form,a,rer);bindCopy();
+ if(S.prac){const bar=app.querySelector(".work>.actions");if(bar)bar.insertAdjacentHTML("afterend",`<div class="callout" style="margin:0 0 10px">Practice patient (not scored). <button type="button" id="pr-sw">${tab==="own"?"Show RADAR's card for "+TP[tp]:"Back to my own answers at "+TP[tp]}</button></div>`);
+  app.querySelector("#pr-sw").onclick=()=>show(tab==="own"?"radar":"own",id,tp)}
  if(whyArm){whyArm=false;if(!locked&&(a.stale||a.redo)&&a.why)modal(`<h2>An earlier time point was changed</h2><p>${whyText(a.why)}</p><p>The patient's course may be different now. Please check <b>${TP[tp]}</b> and save it again.</p>`,[{label:"OK",primary:true,fn:()=>{}}])}
  app.querySelectorAll(".tpb[data-id]").forEach(b=>b.onclick=e=>{e.stopPropagation();go(tab,b.dataset.id,+b.dataset.i)});
  const openPt=p=>{const pid=p.dataset.pt,last=((S.pos||{})[tab]||{})[pid];go(tab,pid,last!==undefined?last:(isDone(tab,pid,0)?firstOpen(tab,pid):0))};
@@ -942,10 +948,11 @@ function renderWork(tab){const c=S.cur[tab];if(!c){tab==="own"?openOwnTab():setT
   a.sig=sig;a.snap=now;a.done=true;a.stale=false;delete a.redo;delete a.why;delete a.skipped;a.savedAt=new Date().toISOString();a.left=emptyList(a).map(x=>x[1]);
   if(tab==="radar")a.changed=changedFields(a,own);
   if(tp<4){show(tab,id,tp+1);return}
-  const pool=tab==="own"?S.order:S.order.filter(x=>allDone("own",x)),nxt=pool.find(x=>!allDone(tab,x));save();
+  const pool=tab==="own"?shownIds():shownIds().filter(x=>!gated(x)||allDone("own",x)),nxt=pool.find(x=>!allDone(tab,x));save();
+  if(!nxt&&S.prac){modal(`<h2>Practice done</h2><p>Thank you. You can now start your patients in tab 2 · On your own. RADAR's card for each of them opens in tab 3 once you have finished that patient on your own.</p>`,[{label:"Stay here"},{label:"Go to tab 2 · On your own",primary:true,fn:()=>openScored("own")}]);render();return}
   if(nxt){modal(`<h2>${pnm(id)} is done ${tabName[tab]}</h2><p>Next: ${pnm(nxt)}.${tab==="own"?" This patient is now also open in tab 3 (With RADAR).":""}</p>`,[...(tab==="own"?[{label:"Open this patient with RADAR",fn:()=>{S.cur.radar=null;openRadarTab()}}]:[]),{label:"Go to "+pnm(nxt),primary:true,fn:()=>show(tab,nxt,firstOpen(tab,nxt))}]);render();return}
   if(tab==="own"){modal(`<h2>All patients are done on your own</h2><p>Thank you. The next part is tab 3, the same patients with RADAR's card.</p>`,[{label:"Stay here"},{label:"Open tab 3 · With RADAR",primary:true,fn:openRadarTab}]);render();return}
-  const rest=S.order.filter(x=>!allDone("radar",x));
+  const rest=scoredIds().filter(x=>!allDone("radar",x));
   modal(rest.length?`<h2>${pnm(id)} is done with RADAR</h2><p>${rest.length} patient${rest.length>1?"s are":" is"} not yet finished on your own; they open here once they are.</p>`:`<h2>All patients are done with RADAR</h2><p>Thank you. Press <b>Submit</b> at the top right to send your results.</p>`,rest.length?[{label:"Go to tab 2 · On your own",primary:true,fn:()=>{const x=rest[0];show("own",x,firstOpen("own",x))}}]:[{label:"Close"},{label:"Submit",primary:true,fn:submitDialog}]);render()}}
 
 function render(){if(!REAL){document.body.classList.add("compact");statusEl.hidden=true;if(S.tab==="guide"){renderLoginTabs();renderGuide()}else renderLogin();return}renderTabs();document.body.classList.add("compact");statusEl.hidden=S.tab==="home";
@@ -1016,7 +1023,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-09T23:26:15Z";
+const BUILD="real-2 2026-12-09T23:39:09Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1065,6 +1072,11 @@ function syncConflict(){modal(`<h2>Your answers were updated somewhere else</h2>
 const realKey=()=>REAL?"radar-review-real1-"+REAL.clinician:null;
 const isPractice=id=>!!(REAL&&REAL.practice.has(id));
 const scoredIds=()=>S.order.filter(id=>!isPractice(id));
+/* real-2: practice patients have their own tab ("Practice"): there RADAR's card can be opened at any time, and the
+   answers are not scored. Tabs 2 and 3 list only the scored patients, and their rule stays: finish on your own first. */
+const practiceIds=()=>S.order.filter(isPractice);
+const shownIds=()=>S.prac?practiceIds():scoredIds();
+const gated=id=>!isPractice(id);
 const nScored=()=>scoredIds().length;
 function pnm(id){if(isPractice(id))return "Practice patient "+(S.order.filter(isPractice).indexOf(id)+1);return "Patient "+(scoredIds().indexOf(id)+1)}
 const ofN=id=>isPractice(id)?REAL.practice.size:nScored();

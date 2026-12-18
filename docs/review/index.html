@@ -1093,7 +1093,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-18T04:53:00Z";
+const BUILD="real-2 2026-12-18T05:05:57Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1191,7 +1191,7 @@ function mergeVitals(vs){const K=["T","hr","rr","spo2","sbp","dbp"],has=(x,k)=>x
   out.push({...x})}
  return out}
 function realToCase(v,practice){const t0=String(v.title||"Patient").replace(/· _{2,}\s*$/,"· no chief complaint recorded"),tm=t0.match(/^(\d+-year-old \w+) · (.*)$/);
- return {id:v.id,real:true,practice,title:tm?tm[1]+" · "+titleCC(tm[2]):t0,titleRaw:t0,triage:v.triage||[],problems:tidyProblems(v.problems),homeMeds:(v.homeMeds||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())).map(x=>tidyCase(x).replace(/,(?=\S)/g,", ")),
+ return {id:v.id,real:true,practice,title:tm?tm[1]+" · "+titleCC(tm[2]):t0,titleRaw:t0,triage:v.triage||[],problems:tidyProblems(v.problems),comorb:tidyProblems(v.comorbid||[]),homeMeds:(v.homeMeds||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())).map(x=>tidyCase(x).replace(/,(?=\S)/g,", ")),
  baseline:v.baseline||"",weight:70,weightUnknown:true,abx:"as ordered",vitals:mergeVitals((v.vitals||[]).filter(x=>["T","hr","rr","spo2","sbp"].some(k=>x[k]!=null&&x[k]!==""))),rres:v.results||[],reports:v.reports||[],orderNotes:v.order_notes||[],prior:v.prior_visits||[],
  record:v.record||{},card:v.card||null,modelNote:""}}
 
@@ -1243,18 +1243,21 @@ const SHORT=[[/^(wbc|white blood)/,"WBC"],[/^hemoglobin\b(?!.*corpusc)|^hgb\b/,"
  [/^(prothrombin time|pt)$/,"PT"],[/^inr/,"INR"],[/^(part thromboplastin time|ptt)$/,"PTT"],[/^d dimer/,"D-dimer"],
  [/^lactate \(repeat\)/,"Lactate (repeat)"],[/^lactate dehydrogenase/,"LDH"],[/^lactate$/,"Lactate"],
  [/^(poc )?ph( [av])?$/,"pH"],[/^(poc )?pa?co2/,"pCO₂"],[/^(poc )?pa?o2/,"pO₂"],[/^(poc )?hco3/,"HCO₃"],[/base excess/,"BE"],[/^(poc )?tco2/,"tCO₂"],[/o2 saturation/,"O₂ sat"],
- [/troponin/,"Troponin"],[/probnp|bnp nt pro/,"NT-proBNP"],[/^specific gravity/,"SG"],[/^(leukocyte esterase|leukocytes$)/,"LE"],[/^urobilinogen/,"Urobilinogen"],[/^sars cov 2/,"SARS-CoV-2"],[/^(c reactive protein|crp$)/,"CRP"],[/^creatine kinase ck/,"CK"],[/^procalcitonin/,"Procalcitonin"]];
+ [/troponin/,"Troponin"],[/probnp|bnp nt pro/,"NT-proBNP"],[/^specific gravity/,"SG"],[/^(leukocyte esterase|leukocytes$)/,"LE"],[/^urobilinogen/,"Urobilinogen"],[/^sars cov 2/,"SARS-CoV-2"],[/^(c reactive protein|crp$)/,"CRP"],[/^tsh\b/,"TSH"],[/^ldh\b/,"LDH"],[/^esr\b/,"ESR"],[/^ck\b(?! mb)/,"CK"],[/^ph\b/,"pH"],[/^free thyroxine/,"Free T4"],[/^hct est/,"Hct (est)"],[/^(poc )?hgb calc/,"Hgb (calc)"],[/^hcg\b/,"hCG"],[/^b?hcg /,"hCG"],[/^creatine kinase ck/,"CK"],[/^procalcitonin/,"Procalcitonin"]];
 const RLBL={cbc:"CBC",bmp:"BMP",vbg:"Blood gas",lactate:"Lactate",lft:"LFT",coag:"Coag",troponin:"Troponin",bnp:"BNP",ua:"UA",uds:"Tox",cultures:"Cultures",otherlab:"Other",cxr:"CXR",ecg:"ECG",pocus:"POCUS",aorta:"Aorta US",ctpa:"CTPA",srcimg:"Imaging"};
 const TXTK=new Set(["cultures","cxr","pocus","srcimg","ecg","aorta","ctpa"]);
 function labParse(items){return (items||[]).map(([s,a])=>{const i=String(s).indexOf(":"),name=i<0?String(s):String(s).slice(0,i).trim(),txt=i<0?"":String(s).slice(i+1).trim(),m=txt.match(/^[<>]?\s*-?\d+(\.\d+)?/);return {s,a:!!a,name,txt,key:name.toLowerCase().replace(/\s+/g," "),val:m?m[0].replace(/\s+/g,""):null}})}
-function labShort(k,x){let n=x.key;if(k==="ua")n=n.replace(/ urine$/,"");const man=/ manual diff/.test(n);if(man)n=n.replace(/ manual diff.*$/,"");for(const [re,to] of SHORT)if(re.test(n))return to+(man?" (manual)":"");n=x.name.replace(/^poc /i,"").replace(/ urine$/i,k==="ua"?"":" urine");return n.charAt(0).toUpperCase()+n.slice(1)}
-function labVal(x){if(x.val==null)return x.txt.replace(/\s*\(ref[^)]*\)/,"");const r=x.txt.match(/\(ref\s*(-?[\d.]+)\s*[–-]\s*(-?[\d.]+)/),v=parseFloat(x.val.replace(/[<>]/g,""));
+function labShort(k,x){let n=x.key.replace(/^poc (?!ph|pa?co2|pa?o2|hco3|tco2|o2)/,"");if(k==="ua")n=n.replace(/ urine$/,"");const man=/ manual diff/.test(n);if(man)n=n.replace(/ manual diff.*$/,"");for(const [re,to] of SHORT)if(re.test(n))return to+(man?" (manual)":"");n=x.name.replace(/^poc /i,"").replace(/ urine$/i,k==="ua"?"":" urine");return n.charAt(0).toUpperCase()+n.slice(1)}
+function labVal(x){if(x.val==null)return x.txt.replace(/\s*\(ref[^)]*\)/,"").replace(/([a-z])_([a-z0-9])/g,"$1 $2");const r=x.txt.match(/\(ref\s*(-?[\d.]+)\s*[–-]\s*(-?[\d.]+)/),v=parseFloat(x.val.replace(/[<>]/g,""));
  const arr=r&&!/[<>]/.test(x.val)?(v<parseFloat(r[1])?"↓":v>parseFloat(r[2])?"↑":""):"";return x.val+arr}
 /* red = flagged abnormal in the record, or outside the reference range the record gives (some sources carry no flag) */
 const labAb=x=>x.a||/[↑↓]/.test(labVal(x));
 /* the same test listed twice with the same value (two names for one result) is shown once */
 function labDedupe(k,L){const seen=new Map(),out=[];for(const x of L){const key=labShort(k,x)+"|"+x.txt,y=seen.get(key);if(y){y.a=y.a||x.a;continue}seen.set(key,x);out.push(x)}return out}
 const FIGMIN={cbc:2,bmp:4,vbg:2};
+/* the "more" line in the usual order of a printed report (indices, then differential %, then absolute counts), not the order of the file */
+const MOREORD=["RBC","MCV","MCH","MCHC","RDW","RDW-SD","Neut %","Segs","Bands","Lymph %","Mono %","Eos %","Baso %","IG %","nRBC %","ANC","Lymph abs","Mono abs","Eos abs","Baso abs","IG abs","nRBC abs","Diff type","AG","Ca","Ca corr","iCa","Mg","Phos","eGFR","eGFR (MDRD)","eGFR (AA)","BE","tCO₂","O₂ sat","Na","K","Cl","Glu"];
+const moreSort=(k,xs)=>xs.map((x,i)=>{const j=MOREORD.indexOf(labShort(k,x).replace(/ \(manual\)$/,""));return [j<0?999:j,i,x]}).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(a=>a[2]);
 function labItem(k,x,lbl){const sh=x.name===""?"":labShort(k,x),v=labVal(x);return `<span class="${labAb(x)?"ab":""}" title="${esc(x.s)}">${sh===lbl||!sh?"":esc(sh)+" "}${esc(v)}</span>`}
 function boardHtml(list,isNew){if(!list.length)return "";const BC=typeof CASE!=="undefined"?CASE:null;const tag=r=>`<span class="tt" title="sample ${r.sample!=null?hh(r.sample):"–"}">${isNew(r.at)?"NEW · ":""}${hh(r.at)}</span>`;
  const figs=[],rows=[],more=[];
@@ -1263,17 +1266,17 @@ function boardHtml(list,isNew){if(!list.length)return "";const BC=typeof CASE!==
    else sum.forEach(x=>{x.name="";x.s="Urinalysis: "+x.txt})}
   const _=0,nw=isNew(r.at)?"new":"";
   if(r.none){rows.push(`<div class="brow none ${nw}"><span class="lk">${esc(RLBL[r.k]||TESTL[r.k]||r.k)}</span><span class="muted">${L.map(x=>esc(x.s)).join("; ")}</span>${tag(r)}</div>`);continue}
-  if(TXTK.has(r.k)){rows.push(`<div class="brow ${nw}"><span class="lk">${esc(RLBL[r.k]||r.k)}</span><span class="bt">${L.map(x=>`<span class="${x.a?"ab":""}">${esc(/^(source imaging or sampling|imaging \d+|12-lead ecg|blood cultures)$/.test(x.key)?fillBlanks(x.txt,BC):fillBlanks(x.s,BC))}</span>`).join("<br>")}</span>${tag(r)}</div>`);continue}
+  if(TXTK.has(r.k)){rows.push(`<div class="brow ${nw}"><span class="lk">${esc(RLBL[r.k]||r.k)}</span><span class="bt">${L.map(x=>`<span class="${x.a?"ab":""}">${esc(/^(source imaging or sampling|imaging \d+|12-lead ecg|blood cultures)$/.test(x.key)?fillBlanks(x.txt,BC):fillBlanks(x.s,BC)).replace(/\.\.(?!\.)/g,".")}</span>`).join("<br>")}</span>${tag(r)}</div>`);continue}
   const used=new Set(),pick={};
   if(P){Object.keys(P).forEach(k=>{const x=L.find(y=>!used.has(y)&&y.val!=null&&P[k].test(y.key));if(x)used.add(x);pick[k]=x})}
   if(P&&Object.values(pick).filter(Boolean).length>=FIGMIN[r.k]){const v=x=>x?`<span class="${labAb(x)?"ab":""}" title="${esc(x.s)}">${esc(x.val)}</span>`:`<span class="muted">–</span>`;
-   const rest=L.filter(x=>!used.has(x)),lab=r.k==="cbc"?"CBC":r.k==="bmp"?"BMP":(L.some(x=>/( a$|^pao2)/.test(x.key))?"ABG":"VBG");
+   const rest=moreSort(r.k,L.filter(x=>!used.has(x))),lab=r.k==="cbc"?"CBC":r.k==="bmp"?"BMP":(L.some(x=>/( a$|^pao2)/.test(x.key))?"ABG":"VBG");
    if(rest.length)more.push(`<div class="bmore"><b>${lab} more:</b> ${rest.map(x=>labItem(r.k,x,"")).join(" · ")}</div>`);
    if(r.k==="cbc")figs.push(`<div class="bfig ${nw}"><div class="cap">CBC ${tag(r)}</div><div class="fbone"><div class="c">${v(pick.wbc)}</div><div class="mid"><div class="c">${v(pick.hgb)}</div><div class="c">${v(pick.hct)}</div></div><div class="c">${v(pick.plt)}</div></div><div class="capk">WBC | Hgb / Hct | Plt</div></div>`);
    else if(r.k==="bmp")figs.push(`<div class="bfig ${nw}"><div class="cap">BMP ${tag(r)}</div><div class="bmpf"><div class="t r">${v(pick.na)}</div><div class="t r">${v(pick.cl)}</div><div class="t r">${v(pick.bun)}</div><div class="g">${v(pick.glu)}</div><div class="r">${v(pick.k)}</div><div class="r">${v(pick.hco3)}</div><div class="r">${v(pick.cr)}</div></div><div class="capk">Na | Cl | BUN · K | HCO₃ | Cr · glucose</div></div>`);
    else rows.push(`<div class="brow ${nw}"><span class="lk">${lab}</span><span>${v(pick.ph)} / ${v(pick.pco2)} / ${v(pick.po2)} / ${v(pick.hco3)} <span class="u">pH / pCO₂ / pO₂ / HCO₃</span></span>${tag(r)}</div>`);
    continue}
-  const lbl=r.k==="vbg"?"Whole blood":RLBL[r.k]||TESTL[r.k]||r.k;   // blood-gas group with no gas values: whole-blood results only
+  const lbl=r.k==="vbg"?(L.some(x=>/^(poc )?(ph|pa?co2|pa?o2)( [av]| venous)?$/.test(x.key))?"Blood gas":"Whole blood"):RLBL[r.k]||TESTL[r.k]||r.k;   // blood-gas group with no gas values: whole-blood results only
   rows.push(`<div class="brow ${nw}"><span class="lk">${esc(lbl)}</span><span>${L.map(x=>labItem(r.k,x,lbl)).join(" · ")}</span>${tag(r)}</div>`)}
  return `<div class="board">${figs.length?`<div class="bfigs">${figs.join("")}</div>`:""}${rows.join("")}${more.join("")}<div class="btip" data-tip="Hover or tap a value for its full name, unit and reference range.">Hover or tap a value for its full name, unit and reference range.</div></div>`}
 /* N2: what became known between the last time point and this one, on this reviewer's course */
@@ -1354,7 +1357,7 @@ function storyHtml(C){const m=String(C.titleRaw||C.title||"").match(/^(\d+)-year
  const vs=[T&&`temperature was ${T} °C`,HR&&`heart rate ${HR}`,RR&&`breathing rate ${RR}`,SP&&`oxygen saturation ${SP}%`,bp&&`blood pressure ${bp}`].filter(Boolean);
  if(vs.length){if(!T)vs[0]=vs[0].replace(/^(\S+ \S+|\S+) /,"$1 was ");s+=` At triage ${his} ${vs.slice(0,-1).join(", ")}${vs.length>1?" and ":""}${vs[vs.length-1]}.`}
  if(esi)s+=` ${Cap(he)} was given triage level ESI ${esi}.`;
- const pr=(C.problems||[]).filter(x=>x&&!/^_+$/.test(x));if(pr.length)s+=` ${Cap(his)} record lists ${pr.length} earlier condition${pr.length>1?"s":""} (under Background).`;
+ const pr0=(C.problems||[]).filter(x=>x&&!/^_+$/.test(x)),pr=pr0.length?pr0:(C.comorb||[]);if(pr.length)s+=` ${Cap(his)} record lists ${pr.length} earlier condition${pr.length>1?"s":""} (under Background).`;
  if((C.homeMeds||[]).length)s+=` ${Cap(he)} takes ${C.homeMeds.length} medicine${C.homeMeds.length>1?"s":""} at home.`;
  const pre=imagingNotes(C).filter(n=>n.t<=0),pst=pre.map(n=>n.study).filter(Boolean);if(pre.length)s+=` Symptoms written on the imaging order${pst.length?" ("+pst.join("; ")+")":""} at arrival: ${pre.map(n=>n.text).join("; ")}.`;
  return `<p class="story">${esc(s)}</p>`}
@@ -1366,7 +1369,8 @@ function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp
  if(notes.length)h+=`<h3>Symptoms noted by the ED team</h3><ul>${notes.map(n=>`<li class="${isNew(n.t)?"new":""}">${esc(n.text)} <span class="small muted">(written on the imaging order${n.study?", "+esc(n.study):""}, done at ${hh(n.t)})</span></li>`).join("")}</ul>`;
  if(!story)h+=`<h3>Triage</h3><ul>${C.triage.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
  const pv=(C.prior||[]).filter(p=>p.type||p.complaint||(p.diagnoses||[]).length||p.diagnosis||p.disposition).map(p=>`${p.days_before!=null?(Math.round(p.days_before)<1?"Less than 1 day before":Math.round(p.days_before)+(Math.round(p.days_before)===1?" day before":" days before")):"Earlier"}${p.type?" · "+esc(VISIT_TYPE[String(p.type).trim()]||tidyCase(p.type)):""}${p.complaint?" · "+esc(tidyCase(p.complaint)):""}${(p.diagnoses||[]).length?" · "+esc(p.diagnoses.map(tidyCase).join("; ")):""}${p.diagnosis?" · "+esc(tidyCase(p.diagnosis)):""}${p.disposition?" · "+esc(tidyCase(p.disposition)):""}`);
- h+=`<h3>Background</h3><div class="kv"><div class="k">History</div><div>${C.problems.length?C.problems.map(esc).join(" · "):`<span class="muted">no problem list in the record</span>`}</div>
+ h+=`<h3>Background</h3><div class="kv"><div class="k">History</div><div>${C.problems.length?C.problems.slice(0,12).map(esc).join(" · ")+(C.problems.length>12?`<details class="pvd"><summary>${C.problems.length-12} more</summary>${C.problems.slice(12).map(esc).join(" · ")}</details>`:""):`<span class="muted">no problem list in the record</span>`}</div>${(C.comorb||[]).length?`
+<div class="k" title="Charlson and Elixhauser categories derived from earlier diagnosis codes">Disease groups</div><div>${C.comorb.map(esc).join(" · ")}</div>`:""}
 <div class="k">Home meds</div><div>${C.homeMeds.length?C.homeMeds.map(esc).join(" · "):`<span class="muted">none recorded</span>`}</div>
 <div class="k">Earlier labs</div><div>${C.baseline?esc(C.baseline):`<span class="muted">none recorded</span>`}</div>
 <div class="k">Earlier visits</div><div>${pv.length?`<details class="pvd"><summary>${pv.length} visit${pv.length>1?"s":""}</summary><ul class="small">${pv.map(x=>`<li>${x}</li>`).join("")}</ul></details>`:`<span class="muted">none</span>`}</div></div>`;
@@ -1407,7 +1411,7 @@ function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp
 /* a report: the impression first (or the start of the text), the full report one click away */
 function repHtml(r){const t=fillBlanks(r.text,typeof CASE!=="undefined"?CASE:null),ex0=(t.match(/EXAMINATION:\s*([^\n]+)/i)||t.match(/^\s*([A-Z][A-Z0-9 ,/()-]{5,}):/m)||[])[1],ex=ex0&&!SECTION.test(ex0.trim())?ex0:null;
  const im=(t.match(/IMPRESSION:\s*([\s\S]*?)(?:\n\s*\n[A-Z ]{4,}:|$)/i)||[])[1],flat=x=>String(x||"").replace(/\s+/g," ").trim();
- let body=flat(im||t);if(!im&&ex&&body.toLowerCase().startsWith(flat(ex).toLowerCase()))body=body.slice(flat(ex).length).replace(/^[\s:.\-–—]+/,"");   // do not repeat the title
+ let body=flat(im||t).replace(/\.\.(?!\.)/g,".").replace(/[.,]+,\s*$/,".");if(!im&&ex&&body.toLowerCase().startsWith(flat(ex).toLowerCase()))body=body.slice(flat(ex).length).replace(/^[\s:.\-–—]+/,"");   // do not repeat the title
  let lead=body;const cut=lead.length>260;if(cut)lead=lead.slice(0,250).replace(/\s\S*$/,"")+" …";
  const more=cut||!!im&&flat(t).length>flat(im).length+flat(ex).length+40;   // "Full report" only when it shows more than the line above
  return `<div class="brow rep"><span class="lk">${r.kind==="ecg"?"ECG":"Imaging"}</span><span>${ex?`<b>${esc(flat(ex))}</b><br>`:""}${im?"<b>Impression:</b> ":r.kind==="ecg"?"Machine read: ":""}${esc(lead)}${more?`<details class="pvd"><summary>Full report</summary><div class="small" style="white-space:pre-wrap">${esc(t)}</div></details>`:""}</span><span class="tt">${hh(r.t)}</span></div>`}

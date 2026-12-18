@@ -1092,7 +1092,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-18T02:54:39Z";
+const BUILD="real-2 2026-12-18T03:21:17Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1150,7 +1150,10 @@ const nScored=()=>scoredIds().length;
 function pnm(id){if(isPractice(id))return "Practice patient "+(S.order.filter(isPractice).indexOf(id)+1);return "Patient "+(scoredIds().indexOf(id)+1)}
 const ofN=id=>isPractice(id)?REAL.practice.size:nScored();
 const RKEYS={cultures:1,lactate:1,cbc:1,bmp:1,lft:1,coag:1,troponin:1,bnp:1,uds:1,vbg:1,ua:1,cxr:1,ecg:1,pocus:1,aorta:1,ctpa:1,srcimg:1,otherlab:1};
-function realToCase(v,practice){return {id:v.id,real:true,practice,title:String(v.title||"Patient").replace(/· _{2,}\s*$/,"· no chief complaint recorded"),triage:v.triage||[],problems:(v.problems||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())),homeMeds:(v.homeMeds||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())),
+/* an entry written in capitals in the source ("HYPERTENSION") is shown in sentence case; common abbreviations stay in capitals */
+const ACR=/\b(copd|chf|hiv|aids|esrd|ckd|cad|gerd|dvt|pe|uti|mi|cva|tia|osa|bph|iddm|niddm|hcv|hbv|icd|nos|ii|iii|iv|dm|htn|afib|svt|pvd|pad|ra|sle|ms|tb|mrsa|vre|ed|icu|bmi|ptsd|adhd|ibs|ibd|pcos|nstemi|stemi|cabg|pci|aaa|avm|sbo|gi|ent|po|iv|pr|hcl|er|xr|sr|dr|ec)\b/gi;
+const tidyCase=x=>{x=String(x);if(x.length<5||x!==x.toUpperCase()||!/[A-Z]{3}/.test(x))return x;const l=x.toLowerCase();return (l.charAt(0).toUpperCase()+l.slice(1)).replace(ACR,m=>m.toUpperCase())};
+function realToCase(v,practice){return {id:v.id,real:true,practice,title:String(v.title||"Patient").replace(/· _{2,}\s*$/,"· no chief complaint recorded"),triage:v.triage||[],problems:(v.problems||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())).map(tidyCase),homeMeds:(v.homeMeds||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())).map(tidyCase),
  baseline:v.baseline||"",weight:70,weightUnknown:true,abx:"as ordered",vitals:(v.vitals||[]).filter(x=>["T","hr","rr","spo2","sbp"].some(k=>x[k]!=null&&x[k]!=="")),rres:v.results||[],reports:v.reports||[],prior:v.prior_visits||[],
  record:v.record||{},card:v.card||null,modelNote:""}}
 
@@ -1307,7 +1310,7 @@ function storyHtml(C){const m=String(C.title||"").match(/^(\d+)-year-old (woman|
  const vs=[T&&`temperature was ${T} °C`,HR&&`heart rate ${HR}`,RR&&`breathing rate ${RR}`,SP&&`oxygen saturation ${SP}%`,bp&&`blood pressure ${bp}`].filter(Boolean);
  if(vs.length){if(!T)vs[0]=vs[0].replace(/^(\S+ \S+|\S+) /,"$1 was ");s+=` At triage ${his} ${vs.slice(0,-1).join(", ")}${vs.length>1?" and ":""}${vs[vs.length-1]}.`}
  if(esi)s+=` ${Cap(he)} was given triage level ESI ${esi}.`;
- const pr=(C.problems||[]).filter(x=>x&&!/^_+$/.test(x));if(pr.length)s+=` ${Cap(his)} history includes ${pr.length>5?pr.slice(0,5).join(", ")+` and ${pr.length-5} more`:(pr.length<2?pr[0]:pr.slice(0,-1).join(", ")+" and "+pr[pr.length-1])}.`;
+ const pr=(C.problems||[]).filter(x=>x&&!/^_+$/.test(x));if(pr.length)s+=` ${Cap(his)} record lists ${pr.length} earlier condition${pr.length>1?"s":""} (under Background).`;
  if((C.homeMeds||[]).length)s+=` ${Cap(he)} takes ${C.homeMeds.length} medicine${C.homeMeds.length>1?"s":""} at home.`;
  const pre=imagingNotes(C).filter(n=>n.t<=0),pst=pre.map(n=>n.study).filter(Boolean);if(pre.length)s+=` Symptoms written on the imaging order${pst.length?" ("+pst.join("; ")+")":""} at arrival: ${pre.map(n=>n.text).join("; ")}.`;
  return `<p class="story">${esc(s)}</p>`}
@@ -1334,17 +1337,18 @@ function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp
  h+=`<h3>Vital signs (as recorded)</h3>`+(vs.length?`<div class="scroll fsw"><table class="fs"><tr><th></th>${vs.map(v=>`<th class="${isNew(v.t)?"nw":""}">${vh(v.t)}</th>`).join("")}</tr>${VR.map(([l,f])=>`<tr><td class="k">${l}</td>${vs.map(v=>`<td class="${isNew(v.t)?"nw":""}">${f(v)}</td>`).join("")}</tr>`).join("")}</table></div><p class="vleg">Red: T &gt; 38.0 or &lt; 36.0 °C, HR &gt; 90, RR &gt; 20 (SIRS); systolic BP ≤ 100 (qSOFA); MAP &lt; 65; SpO₂ &lt; 90%.</p>`:`<p class="small muted">No vital signs recorded yet.</p>`);
  if(vs.length>6)setTimeout(()=>document.querySelectorAll(".fsw").forEach(e=>e.scrollLeft=e.scrollWidth),0);
  if(sim.fluidVol(now)>0)h+=`<p class="small muted">IV fluid you ordered, given so far: ${sim.fluidVol(now)} mL. Vital signs above are the recorded ones; they do not respond to your orders.</p>`;
+ const ro=S.tab==="all"&&S.allSel&&S.allSel.who?esc(S.allSel.who):null,Own=ro?ro+"'s":"Your";   // the test account reads a reviewer's course
  const mine=sim.results.filter(r=>r.at<=now+1e-9).sort((a,b)=>a.at-b.at);
- h+=`<h3>Your results</h3>`+(mine.length?boardHtml(mine,isNew):`<p class="muted small">${tp===0?"Results appear here once the tests you order return.":"No results yet."}</p>`);
+ h+=`<h3>${Own} results</h3>`+(mine.length?boardHtml(mine,isNew):`<p class="muted small">${ro?"No results yet.":tp===0?"Results appear here once the tests you order return.":"No results yet."}</p>`);
  const wait=[...new Set(Object.keys(sim.orders).filter(k=>!sim.results.some(r=>r.k===k&&r.at<=now+1e-9)))];
  if(wait.length)h+=`<p class="small muted">Waiting for: ${wait.map(k=>esc(TESTL[k])).join("; ")}</p>`;
  const evs=sim.events.filter(e=>e.at<=now+1e-9).sort((a,b)=>a.at-b.at),pend=sim.events.filter(e=>e.at>now+1e-9).sort((a,b)=>a.at-b.at);
- h+=`<h3>Your orders: done by the team</h3>`+(evs.length?`<ul>${evs.map(e=>`<li class="${isNew(e.at)?"new":""}">${hh(e.at)} · ${esc(e.txt)}</li>`).join("")}</ul>`:(tp===0?`<p class="muted small">Your T0 orders are carried out after you save.</p>`:`<p class="muted small">No orders so far.</p>`));
+ h+=`<h3>${Own} orders: done by the team</h3>`+(evs.length?`<ul>${evs.map(e=>`<li class="${isNew(e.at)?"new":""}">${hh(e.at)} · ${esc(e.txt)}</li>`).join("")}</ul>`:(tp===0&&!ro?`<p class="muted small">Your T0 orders are carried out after you save.</p>`:`<p class="muted small">No orders so far.</p>`));
  if(pend.length)h+=`<h3>In progress (expected time)</h3><ul class="small">${pend.map(e=>`<li>expected ${hh(e.at)} · ${esc(e.txt)}</li>`).join("")}</ul>`;
  // the original record: results the reviewer did not order, full reports, and (after saving) what the real team did
  const ord=new Set(Object.keys(sim.orders)),other=C.rres.filter(r=>!ord.has(r.k)&&(r.avail!=null?r.avail:r.sample+(TURN[r.k]??1))<=now+1e-9);
  h+=`<h3 class="rech">From the original record</h3><p class="small muted">Folded on purpose: open only if you want to see it. Opening is recorded.</p>`;
- h+=fold("other",`Other results in the original record (you did not order them)`,other.length,other.length?boardHtml(other.map(r=>({...r,at:r.avail!=null?r.avail:r.sample})).sort((x,y)=>x.at-y.at),()=>false):`<p class="small muted">None by ${TP[tp]}.</p>`,1);
+ h+=fold("other",`Other results in the original record (${ro?"not ordered by "+ro:"you did not order them"})`,other.length,other.length?boardHtml(other.map(r=>({...r,at:r.avail!=null?r.avail:r.sample})).sort((x,y)=>x.at-y.at),()=>false):`<p class="small muted">None by ${TP[tp]}.</p>`,1);
  const reps=C.reports.filter(r=>r.t<=now+1e-9);
  if(reps.length)h+=fold("reports","Imaging and ECG reports in the original record",reps.length,reps.map(repHtml).join(""),1);
  if(isDone("own",id,tp)){const R=C.record||{},L=[];

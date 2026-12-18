@@ -1093,7 +1093,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-18T04:32:23Z";
+const BUILD="real-2 2026-12-18T04:53:00Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1185,9 +1185,14 @@ function radarTidy(t){return t.replace(/\(recorded as '?_{2,}'?\)/g,"(not record
  .replace(/(?:\s+(?:is |= ?)?|\s*=\s*)false\b(?! (?:positive|negative|alarm|lumen))/gi,": no").replace(/\s*=\s*true\b/gi,": yes").replace(/\s+(?:is |= ?)?true(?=\s*(?:[;,.)]|$| at | \(|For:|Against:))/gi,": yes")
  .replace(/ ,/g,",")}
 const radarTidyHtml=h=>typeof CASE!=="undefined"&&CASE&&CASE.real?h.replace(/>([^<]+)</g,(m,t)=>">"+radarTidy(t)+"<"):h;
+function mergeVitals(vs){const K=["T","hr","rr","spo2","sbp","dbp"],has=(x,k)=>x[k]!=null&&x[k]!=="",out=[];
+ for(const x of vs){const p=out[out.length-1];
+  if(p&&x.t-p.t<=0.05+1e-9&&K.every(k=>!has(x,k)||!has(p,k)||Number(x[k])===Number(p[k]))){K.concat("map").forEach(k=>{if(!has(p,k)&&has(x,k))p[k]=x[k]});continue}
+  out.push({...x})}
+ return out}
 function realToCase(v,practice){const t0=String(v.title||"Patient").replace(/· _{2,}\s*$/,"· no chief complaint recorded"),tm=t0.match(/^(\d+-year-old \w+) · (.*)$/);
  return {id:v.id,real:true,practice,title:tm?tm[1]+" · "+titleCC(tm[2]):t0,titleRaw:t0,triage:v.triage||[],problems:tidyProblems(v.problems),homeMeds:(v.homeMeds||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())).map(x=>tidyCase(x).replace(/,(?=\S)/g,", ")),
- baseline:v.baseline||"",weight:70,weightUnknown:true,abx:"as ordered",vitals:(v.vitals||[]).filter(x=>["T","hr","rr","spo2","sbp"].some(k=>x[k]!=null&&x[k]!=="")),rres:v.results||[],reports:v.reports||[],prior:v.prior_visits||[],
+ baseline:v.baseline||"",weight:70,weightUnknown:true,abx:"as ordered",vitals:mergeVitals((v.vitals||[]).filter(x=>["T","hr","rr","spo2","sbp"].some(k=>x[k]!=null&&x[k]!==""))),rres:v.results||[],reports:v.reports||[],orderNotes:v.order_notes||[],prior:v.prior_visits||[],
  record:v.record||{},card:v.card||null,modelNote:""}}
 
 /* ----- what happens to the reviewer's orders on a real visit ----- */
@@ -1268,7 +1273,7 @@ function boardHtml(list,isNew){if(!list.length)return "";const BC=typeof CASE!==
    else if(r.k==="bmp")figs.push(`<div class="bfig ${nw}"><div class="cap">BMP ${tag(r)}</div><div class="bmpf"><div class="t r">${v(pick.na)}</div><div class="t r">${v(pick.cl)}</div><div class="t r">${v(pick.bun)}</div><div class="g">${v(pick.glu)}</div><div class="r">${v(pick.k)}</div><div class="r">${v(pick.hco3)}</div><div class="r">${v(pick.cr)}</div></div><div class="capk">Na | Cl | BUN · K | HCO₃ | Cr · glucose</div></div>`);
    else rows.push(`<div class="brow ${nw}"><span class="lk">${lab}</span><span>${v(pick.ph)} / ${v(pick.pco2)} / ${v(pick.po2)} / ${v(pick.hco3)} <span class="u">pH / pCO₂ / pO₂ / HCO₃</span></span>${tag(r)}</div>`);
    continue}
-  const lbl=RLBL[r.k]||TESTL[r.k]||r.k;
+  const lbl=r.k==="vbg"?"Whole blood":RLBL[r.k]||TESTL[r.k]||r.k;   // blood-gas group with no gas values: whole-blood results only
   rows.push(`<div class="brow ${nw}"><span class="lk">${esc(lbl)}</span><span>${L.map(x=>labItem(r.k,x,lbl)).join(" · ")}</span>${tag(r)}</div>`)}
  return `<div class="board">${figs.length?`<div class="bfigs">${figs.join("")}</div>`:""}${rows.join("")}${more.join("")}<div class="btip" data-tip="Hover or tap a value for its full name, unit and reference range.">Hover or tap a value for its full name, unit and reference range.</div></div>`}
 /* N2: what became known between the last time point and this one, on this reviewer's course */
@@ -1323,7 +1328,7 @@ function fillBlanks(t,C){t=String(t??"");if(!/_{2,}/.test(t))return t;const hit=
   .replace(/\s+(?:at|in|with|by|on)\s+_{2,}(?=\s*[.,;:]|\s*$)/gi,()=>{hit("dropped");return ""})
   .replace(/\s*_{2,}/g,()=>{hit("dropped");return ""})
   .replace(/\b(the treating team|the treating physician|the radiologist|the physician)\s*,?\s*(?:M\.?D\.?|D\.?O\.?|N\.?P\.?|P\.?A\.?(?:-C)?|R\.?N\.?)(?=[\s,;]|\.(?:\s|$)|$)/g,"$1");
- return t.replace(/[ \t]{2,}/g," ").replace(/ ([.,;])/g,"$1")}
+ return t.replace(/\ban earlier date((?:,| and) an earlier date)+/g,"earlier dates").replace(/[ \t]{2,}/g," ").replace(/ ([.,;])/g,"$1")}
 const NQ=/^(?:please\s+)?(?:evaluate|eval|assess|r\/o|ro|rule out|concern for|question|query|look for|check for|exclude|any|is there|interval change|compare)\b/i,
  NQIN=/(?:[,;:]|\s-|\s)\s*(?:please\s+)?(?:evaluate|eval|assess|r\/o|rule out|concern for|question of|to (?:assess|evaluate|rule out|r\/o|look for|exclude)|look for|check for|exclude)\b.*$/i;
 function cleanIndication(x){x=x.replace(/\s+/g," ").replace(/^(history|clinical history|indication)\s*:\s*/i,"").trim();
@@ -1334,10 +1339,11 @@ function cleanIndication(x){x=x.replace(/\s+/g," ").replace(/^(history|clinical 
  const out=[];for(let sn of x.split(/(?<=[.;!?])\s+/)){sn=sn.trim();if(!sn||NQ.test(sn))continue;
   const q=sn.indexOf("?");if(q>=0)sn=sn.slice(0,q);sn=sn.replace(NQIN,"").replace(/[\s,;:.\-]+$/,"").trim();if(sn)out.push(sn)}
  return out.join(". ")}
-function imagingNotes(C){return (C.reports||[]).filter(r=>r.kind!=="ecg").map(r=>{const t=String(r.text||""),m=t.match(/INDICATION:\s*([\s\S]*?)(?:\n\s*\n|TECHNIQUE:|COMPARISON:|FINDINGS:|IMPRESSION:|$)/i);if(!m)return null;
+function imagingNotes(C){return [...(C.reports||[]),...(C.orderNotes||[])].filter(r=>r.kind!=="ecg").map(r=>{const t=String(r.text||""),m=t.match(/INDICATION:\s*([\s\S]*?)(?:\n\s*\n|TECHNIQUE:|COMPARISON:|FINDINGS:|IMPRESSION:|$)/i);if(!m)return null;
   const x=fillBlanks(cleanIndication(m[1].split("//")[0]),C).trim();if(!/[a-z]{3}/i.test(x))return null;
   const ex=(t.match(/EXAMINATION:\s*([^\n]+)/i)||t.match(/^\s*([A-Z][A-Z0-9 ,/()-]{5,}):/m)||[])[1];
-  return {t:r.t,text:x,study:ex&&!/^INDICATION$/i.test(ex.trim())?ex.replace(/\s+/g," ").trim():null}}).filter(Boolean)}
+  return {t:r.t_order!=null?r.t_order:r.t,text:x.charAt(0).toUpperCase()+x.slice(1),study:ex&&!SECTION.test(ex.trim())?ex.replace(/\s+/g," ").trim():null}}).filter(Boolean).sort((a,b)=>a.t-b.t)}
+const SECTION=/^(INDICATION|HISTORY|CLINICAL (HISTORY|INFORMATION|INDICATION)|TECHNIQUE|COMPARISONS?|FINDINGS|IMPRESSION|NOTIFICATION|RECOMMENDATIONS?|CONCLUSION|DOSE|WET READ)$/i;
 function storyHtml(C){const m=String(C.titleRaw||C.title||"").match(/^(\d+)-year-old (woman|man) · (.*)$/);if(!m)return "";
  const [,age,sex,cc]=m,he=sex==="woman"?"she":"he",his=sex==="woman"?"her":"his",Cap=w=>w[0].toUpperCase()+w.slice(1),tr=C.triage||[];
  const arr=/walk-in/i.test(tr[0]||"")?"walked in to":/ambulance/i.test(tr[0]||"")?"arrived by ambulance at":"came to",esi=((tr[0]||"").match(/ESI (\d)/)||[])[1];
@@ -1399,7 +1405,7 @@ function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp
  else h+=`<p class="small muted">What the actual ED team did by ${TP[tp]} can be opened here after you save this time point.</p>`;
  return h}
 /* a report: the impression first (or the start of the text), the full report one click away */
-function repHtml(r){const t=fillBlanks(r.text,typeof CASE!=="undefined"?CASE:null),ex=(t.match(/EXAMINATION:\s*([^\n]+)/i)||t.match(/^\s*([A-Z][A-Z0-9 ,/()-]{5,}):/m)||[])[1];
+function repHtml(r){const t=fillBlanks(r.text,typeof CASE!=="undefined"?CASE:null),ex0=(t.match(/EXAMINATION:\s*([^\n]+)/i)||t.match(/^\s*([A-Z][A-Z0-9 ,/()-]{5,}):/m)||[])[1],ex=ex0&&!SECTION.test(ex0.trim())?ex0:null;
  const im=(t.match(/IMPRESSION:\s*([\s\S]*?)(?:\n\s*\n[A-Z ]{4,}:|$)/i)||[])[1],flat=x=>String(x||"").replace(/\s+/g," ").trim();
  let body=flat(im||t);if(!im&&ex&&body.toLowerCase().startsWith(flat(ex).toLowerCase()))body=body.slice(flat(ex).length).replace(/^[\s:.\-–—]+/,"");   // do not repeat the title
  let lead=body;const cut=lead.length>260;if(cut)lead=lead.slice(0,250).replace(/\s\S*$/,"")+" …";

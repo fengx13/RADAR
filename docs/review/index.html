@@ -927,6 +927,14 @@ function renderWork(tab){const c=S.cur[tab];if(!c){tab==="own"?openOwnTab():setT
     [{label:"Keep it as it is",fn:()=>{asking=false}},{label:"Yes, change "+TP[tp],primary:true,fn:()=>{const L=A("own",id);a.done=false;a.redo=true;later.forEach(k=>{L[k].done=false;L[k].redo=true;L[k].why={tp,parts:[]}});save();render()}}])};
   ["mousedown","keydown","click"].forEach(ev=>form.addEventListener(ev,guard,true));app.querySelectorAll(".panel>.other textarea").forEach(x=>["mousedown","keydown"].forEach(ev=>x.addEventListener(ev,guard,true)))}
  bindForm(form,a,rer);bindCopy();
+ /* N2 (Nick, 2026-12-14): on your own, from 0.5 h on, say what is new since the last time point. If nothing is new,
+    one button keeps all the answers of the last time point (confidence too) and goes on; the answer is marked nochange. */
+ if(tab==="own"&&tp>0&&!a.done&&!locked&&CASE.real){const N=newSince(sim,id,tp),prevA=A("own",id)[tp-1],bar=app.querySelector(".work>.actions");
+  if(bar&&prevA&&prevA.done){const go=tp<4?"go to "+TP[tp+1]:"finish this patient";
+   bar.insertAdjacentHTML("afterend",N.length?`<div class="banner nb" style="margin:0 0 10px"><b>New since ${TP[tp-1]}:</b> ${N.map(esc).join(" · ")}.</div>`
+    :`<div class="callout nb" style="margin:0 0 10px;font-weight:400"><b>Nothing new since ${TP[tp-1]}.</b> No new results, vital signs or team actions.<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="primary" id="nb-keep">No change · keep my answers and ${go}</button><button type="button" id="nb-edit">I want to change something</button></div></div>`);
+   const k=app.querySelector("#nb-keep");if(k)k.onclick=()=>{Object.assign(a,carry(prevA,true));a._nc=true;pendingSkip=true;app.querySelector("#next").click()};
+   const e=app.querySelector("#nb-edit");if(e)e.onclick=()=>{const f=app.querySelector("#form");if(f)f.scrollIntoView({behavior:"smooth",block:"start"})}}}
  if(S.prac){const bar=app.querySelector(".work>.actions");if(bar)bar.insertAdjacentHTML("afterend",`<div class="callout" style="margin:0 0 10px">Practice patient (not scored). <button type="button" id="pr-sw">${tab==="own"?"Show RADAR's card for "+TP[tp]:"Back to my own answers at "+TP[tp]}</button></div>`);
   app.querySelector("#pr-sw").onclick=()=>show(tab==="own"?"radar":"own",id,tp)}
  if(whyArm){whyArm=false;if(!locked&&(a.stale||a.redo)&&a.why)modal(`<h2>An earlier time point was changed</h2><p>${whyText(a.why)}</p><p>The patient's course may be different now. Please check <b>${TP[tp]}</b> and save it again.</p>`,[{label:"OK",primary:true,fn:()=>{}}])}
@@ -949,7 +957,7 @@ function renderWork(tab){const c=S.cur[tab];if(!c){tab==="own"?openOwnTab():setT
   if(a.done&&chgd)for(let j=tp+1;j<5;j++){if(L[j]&&L[j].done)L[j].stale=true}
   if(chgd)for(let j=tp+1;j<5;j++){if(L[j]&&(L[j].stale||L[j].redo))L[j].why={tp,parts}}
   if(tab==="own"&&a.done&&chgd){const Rr=A("radar",id);Rr.forEach(x=>{if(x&&x.done){x.stale=true;x.why={tp,parts,tab:"own"}}})}
-  a.sig=sig;a.snap=now;a.done=true;a.stale=false;delete a.redo;delete a.why;delete a.skipped;a.savedAt=new Date().toISOString();a.left=emptyList(a).map(x=>x[1]);
+  a.sig=sig;a.snap=now;a.done=true;a.stale=false;delete a.redo;delete a.why;delete a.skipped;if(a._nc){a.nochange=true;delete a._nc}else delete a.nochange;a.savedAt=new Date().toISOString();a.left=emptyList(a).map(x=>x[1]);
   if(tab==="radar")a.changed=changedFields(a,own);
   if(tp<4){show(tab,id,tp+1);return}
   const pool=tab==="own"?shownIds():shownIds().filter(x=>!gated(x)||allDone("own",x)),nxt=pool.find(x=>!allDone(tab,x));save();
@@ -1061,7 +1069,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-18T01:48:59Z";
+const BUILD="real-2 2026-12-18T01:51:49Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1171,6 +1179,14 @@ function labHtml(r){const L=labParse(r.items),P=LABPICK[r.k];const plain=xs=>`<d
  else if(r.k==="bmp")fig=`<div class="labcap">Na | Cl | BUN · K | HCO₃ | Cr · glucose</div><div class="bmpf"><div class="t r">${v(pick.na)}</div><div class="t r">${v(pick.cl)}</div><div class="t r">${v(pick.bun)}</div><div class="g">${v(pick.glu)}</div><div class="r">${v(pick.k)}</div><div class="r">${v(pick.hco3)}</div><div class="r">${v(pick.cr)}</div></div>`;
  else{const art=L.some(x=>/( a$|^pao2)/.test(x.key));fig=`<div class="gasl">${v(pick.ph)} / ${v(pick.pco2)} / ${v(pick.po2)} / ${v(pick.hco3)} <span class="labcap">${art?"arterial":"venous"} · pH / pCO₂ / pO₂ / HCO₃</span></div>`}
  return `<div class="labfig">${fig}${more}</div>`}
+/* N2: what became known between the last time point and this one, on this reviewer's course */
+function newSince(sim,id,i){const now=TPH[i],prev=TPH[i-1],in_=t=>t!=null&&t>prev+1e-9&&t<=now+1e-9,C=CASE,out=[];
+ const r=sim.results.filter(x=>in_(x.at)).length;if(r)out.push(r+" result"+(r>1?"s":"")+" you ordered");
+ const v=(C.vitals||[]).filter(x=>in_(x.t)).length;if(v)out.push(v+" set"+(v>1?"s":"")+" of vital signs");
+ const e=sim.events.filter(x=>in_(x.at)).length;if(e)out.push(e+" of your orders carried out");
+ const ord=new Set(Object.keys(sim.orders)),o=(C.rres||[]).filter(x=>!ord.has(x.k)&&in_(x.avail!=null?x.avail:x.sample+(TURN[x.k]??1))).length;if(o)out.push(o+" other result"+(o>1?"s":"")+" in the record");
+ const p=(C.reports||[]).filter(x=>in_(x.t)).length;if(p)out.push(p+" report"+(p>1?"s":"")+" in the record");
+ return out}
 function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp>0&&t>prev&&t<=now+1e-9,C=CASE,id=C.id;
  const fold=(key,label,n,body,peek)=>`<details class="gl rec" ${peek?`data-peek="${key}"`:""}><summary>${label}${n!=null?` (${n})`:""}</summary>${body}</details>`;
  let h=`<h2>${esc(C.title)}</h2><p class="small muted adapted">${C.practice?"<b>Practice patient (not scored).</b> ":""}A real emergency department visit from a de-identified research record. Everything shown is from the record at the time it was recorded; nothing is simulated.</p>`;

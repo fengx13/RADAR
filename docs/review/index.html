@@ -91,6 +91,17 @@ details.pn{margin:4px 0;padding:2px 6px;border-radius:6px}details.pn.new{backgro
 .labfig{padding:4px 0 6px 14px}.labfig .ab{color:#8a1538;font-weight:700}.labcap{font-size:11.5px;color:var(--muted,#6b6b70)}.labmore{font-size:12px;color:var(--muted,#6b6b70);margin-top:4px;line-height:1.5}
 .fbone{display:inline-flex;align-items:center;font-size:14px;font-variant-numeric:tabular-nums;margin:2px 0}.fbone .c{padding:1px 9px;text-align:center}.fbone .mid{display:grid;border-left:1.5px solid currentColor;border-right:1.5px solid currentColor}.fbone .mid .c:first-child{border-bottom:1.5px solid currentColor}
 .bmpf{display:inline-grid;grid-template-columns:auto auto auto auto;font-size:14px;font-variant-numeric:tabular-nums;margin:2px 0}.bmpf div{padding:1px 9px;text-align:center}.bmpf .t{border-bottom:1.5px solid currentColor}.bmpf .r{border-right:1.5px solid currentColor}.bmpf .g{grid-row:1/3;grid-column:4;display:flex;align-items:center}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:3px 10px;font-size:14px}.kv .k,.fs td.k,.brow .lk{color:var(--muted);font-size:12.5px;font-weight:600}
+.pvd summary{cursor:pointer;color:var(--maroon);font-size:13px}.pvd{margin:2px 0}
+.fsw{margin:2px 0}.fs{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}.fs th{font-weight:600;color:var(--muted);font-size:12px;text-align:left;padding:2px 12px 2px 6px;white-space:nowrap;font-family:var(--f-mono)}
+.fs td{padding:2px 12px 2px 6px;border-top:1px solid var(--line);white-space:nowrap}.fs th:first-child{position:sticky;left:0;background:var(--surface)}.fs td.k{position:sticky;left:0;background:var(--surface);padding-left:0}.fs .nw{background:var(--newtint)}.fs .m{color:var(--muted);font-size:12.5px}
+.fs .ab,.board .ab{color:var(--maroon);font-weight:700}.vleg{font-size:11.5px;color:var(--muted);margin:2px 0 0}
+.board{margin-top:6px}.bfigs{display:flex;gap:10px 24px;flex-wrap:wrap;margin-bottom:6px}.bfig{padding:2px 4px;border-radius:6px}.bfig.new,.brow.new{background:var(--newtint)}
+.bfig .cap{font-size:12.5px;font-weight:600;color:var(--muted)}.bfig .capk{font-size:11px;color:var(--muted)}
+.tt{font-family:var(--f-mono);font-size:11px;color:var(--newink);font-weight:500;white-space:nowrap}
+.brow{display:grid;grid-template-columns:62px 1fr auto;gap:8px;align-items:baseline;font-size:14px;padding:3px 2px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.brow .u{color:var(--muted);font-size:11.5px}.brow .bt{font-size:13.5px}.brow.none{color:var(--muted)}
+.bmore{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding:3px 2px}.bmore b{font-weight:600}.btip{font-size:11.5px;color:var(--muted);font-style:italic;margin-top:2px}
 .gasl{font-size:14px;font-variant-numeric:tabular-nums;margin:2px 0}.pv .ab{color:#8a1538;font-weight:600}
 .toolbar{display:flex;gap:6px}.toolbar button{padding:5px 12px;font-size:13.5px}
 tr.grp td{border-top:2px solid var(--line);padding-top:12px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--maroon);font-weight:700}
@@ -1080,7 +1091,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-18T01:56:55Z";
+const BUILD="real-2 2026-12-18T02:23:46Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1178,18 +1189,41 @@ const hh=t=>t===0?"0.0 h":Number(t).toFixed(1)+" h";
 const LABPICK={cbc:{wbc:/^(wbc|white blood)/,hgb:/^(hemoglobin|hgb)\b(?!.*corpusc)/,hct:/^(hematocrit|hct)\b/,plt:/^platelet/},
  bmp:{na:/^sodium/,k:/^potassium/,cl:/^chloride/,hco3:/^(bicarbonate|co2|total co2)\b/,bun:/^(blood urea nitrogen|bun|urea nitrogen)\b/,cr:/^creatinine\b(?!.*(clearance|urine|ratio))/,glu:/^glucose\b/},
  vbg:{ph:/^(poc )?ph( [av])?$/,pco2:/^(poc )?pa?co2( [av])?$/,po2:/^(poc )?pa?o2( [av])?$/,hco3:/^(poc )?hco3( [av])?$|^bicarbonate/}};
-function labParse(items){return (items||[]).map(([s,a])=>{const i=String(s).indexOf(":"),name=i<0?String(s):String(s).slice(0,i).trim(),txt=i<0?"":String(s).slice(i+1).trim(),m=txt.match(/^[<>]?\s*-?\d+(\.\d+)?/);return {s,a:!!a,name,key:name.toLowerCase().replace(/\s+/g," "),val:m?m[0].replace(/\s+/g,""):null}})}
-function labHtml(r){const L=labParse(r.items),P=LABPICK[r.k];const plain=xs=>`<div class="pv">${xs.map(x=>`<span class="${x.a?"ab":""}">${esc(x.s)}</span>`).join("")}</div>`;
- if(!P||r.none)return plain(L);
- const used=new Set(),get=k=>{const x=L.find(y=>!used.has(y)&&y.val!=null&&P[k].test(y.key));if(x)used.add(x);return x};const pick={};Object.keys(P).forEach(k=>pick[k]=get(k));
- if(!Object.values(pick).some(Boolean))return plain(L);
- const v=x=>x?`<span class="${x.a?"ab":""}" title="${esc(x.s)}">${esc(x.val)}</span>`:`<span class="muted">–</span>`;
- const rest=L.filter(x=>!used.has(x)),more=rest.length?`<div class="labmore">Other: ${rest.map(x=>`<span class="${x.a?"ab":""}">${esc(x.s)}</span>`).join(" · ")}</div>`:"";
- let fig="";
- if(r.k==="cbc")fig=`<div class="labcap">WBC | Hgb / Hct | Plt</div><div class="fbone"><div class="c">${v(pick.wbc)}</div><div class="mid"><div class="c">${v(pick.hgb)}</div><div class="c">${v(pick.hct)}</div></div><div class="c">${v(pick.plt)}</div></div>`;
- else if(r.k==="bmp")fig=`<div class="labcap">Na | Cl | BUN · K | HCO₃ | Cr · glucose</div><div class="bmpf"><div class="t r">${v(pick.na)}</div><div class="t r">${v(pick.cl)}</div><div class="t r">${v(pick.bun)}</div><div class="g">${v(pick.glu)}</div><div class="r">${v(pick.k)}</div><div class="r">${v(pick.hco3)}</div><div class="r">${v(pick.cr)}</div></div>`;
- else{const art=L.some(x=>/( a$|^pao2)/.test(x.key));fig=`<div class="gasl">${v(pick.ph)} / ${v(pick.pco2)} / ${v(pick.po2)} / ${v(pick.hco3)} <span class="labcap">${art?"arterial":"venous"} · pH / pCO₂ / pO₂ / HCO₃</span></div>`}
- return `<div class="labfig">${fig}${more}</div>`}
+/* Layout (Nick N1, extended 2026-12-17): all results on one board. CBC and BMP fishbones side by side, blood gas on one line,
+   every other panel on one line with short names; arrows from the record's own reference range; the full text, unit and
+   range on hover. Items that do not fit a figure go to one "more" line per panel. Display only: no value is added or dropped. */
+const SHORT=[[/^(wbc|white blood)/,"WBC"],[/^hemoglobin\b(?!.*corpusc)|^hgb\b/,"Hgb"],[/^hematocrit/,"Hct"],[/^platelet/,"Plt"],[/^(mean corpuscular volume|mcv$)/,"MCV"],[/^(mean corpuscular hemoglobin concentr|mchc$)/,"MCHC"],[/^(mean corpuscular hemoglobin|mch$)/,"MCH"],[/^rdw sd$/,"RDW-SD"],[/^(red cell distribution width|rdw$)/,"RDW"],[/^red blood cells/,"RBC"],
+ [/^(absolute neutrophil count|neutrophil absolute)/,"ANC"],[/^neutrophils?$/,"Neut"],[/^(absolute lymphocyte count|lymphocyte absolute)/,"Lymph abs"],[/^lymphocytes?$/,"Lymph"],[/^(absolute monocyte count|monocyte absolute)/,"Mono abs"],[/^monocytes?$/,"Mono"],[/^(absolute eosinophil count|eosinophil absolute)/,"Eos abs"],[/^eosinophils?$/,"Eos"],[/^(absolute basophil count|basophil absolute)/,"Baso abs"],[/^basophils?$/,"Baso"],
+ [/^sodium(?! creat)/,"Na"],[/^potassium(?! creat)/,"K"],[/^chloride/,"Cl"],[/^(bicarbonate|co2$|calculated total co2|calculated bicarbonate)/,"HCO₃"],[/^(blood urea nitrogen|bun)\b/,"BUN"],[/^creatinine$/,"Cr"],[/^glucose$/,"Glu"],[/^anion gap/,"AG"],[/^corrected calcium/,"Ca corr"],[/^(calcium ionized|free calcium)/,"iCa"],[/^calcium/,"Ca"],[/^magnesium/,"Mg"],[/^(phosphate|phosphorus)/,"Phos"],[/^(poc )?egfr refit/,"eGFR"],
+ [/^(asparate aminotransferase|ast\b)/,"AST"],[/^(alanine aminotransferase|alt\b)/,"ALT"],[/^alkaline phosphatase/,"ALP"],[/^(total bilirubin|bilirubin total)/,"T bili"],[/^(bilirubin direct|bilirubin conjugated)/,"D bili"],[/^albumin/,"Alb"],[/^protein total$/,"T prot"],[/^globulin/,"Glob"],
+ [/^(prothrombin time|pt)$/,"PT"],[/^inr/,"INR"],[/^(part thromboplastin time|ptt)$/,"PTT"],[/^d dimer/,"D-dimer"],
+ [/^lactate \(repeat\)/,"Lactate (repeat)"],[/^lactate dehydrogenase/,"LDH"],[/^lactate$/,"Lactate"],
+ [/^(poc )?ph( [av])?$/,"pH"],[/^(poc )?pa?co2/,"pCO₂"],[/^(poc )?pa?o2/,"pO₂"],[/^(poc )?hco3/,"HCO₃"],[/base excess/,"BE"],[/^(poc )?tco2/,"tCO₂"],[/o2 saturation/,"O₂ sat"],
+ [/troponin/,"Troponin"],[/probnp|bnp nt pro/,"NT-proBNP"],[/^specific gravity/,"SG"],[/^(leukocyte esterase|leukocytes$)/,"LE"],[/^urobilinogen/,"Urobilinogen"],[/^sars cov 2/,"SARS-CoV-2"],[/^(c reactive protein|crp$)/,"CRP"],[/^creatine kinase ck/,"CK"],[/^procalcitonin/,"Procalcitonin"]];
+const RLBL={lactate:"Lactate",lft:"LFT",coag:"Coag",troponin:"Troponin",bnp:"BNP",ua:"UA",uds:"Tox",cultures:"Cultures",otherlab:"Other",cxr:"CXR",ecg:"ECG",pocus:"POCUS",aorta:"Aorta US",ctpa:"CTPA",srcimg:"Imaging"};
+const TXTK=new Set(["cultures","cxr","pocus","srcimg","ecg","aorta","ctpa"]);
+function labParse(items){return (items||[]).map(([s,a])=>{const i=String(s).indexOf(":"),name=i<0?String(s):String(s).slice(0,i).trim(),txt=i<0?"":String(s).slice(i+1).trim(),m=txt.match(/^[<>]?\s*-?\d+(\.\d+)?/);return {s,a:!!a,name,txt,key:name.toLowerCase().replace(/\s+/g," "),val:m?m[0].replace(/\s+/g,""):null}})}
+function labShort(k,x){let n=x.key;if(k==="ua")n=n.replace(/ urine$/,"");for(const [re,to] of SHORT)if(re.test(n))return to;n=x.name.replace(/^poc /i,"").replace(/ urine$/i,k==="ua"?"":" urine");return n.charAt(0).toUpperCase()+n.slice(1)}
+function labVal(x){if(x.val==null)return x.txt.replace(/\s*\(ref[^)]*\)/,"");const r=x.txt.match(/\(ref\s*(-?[\d.]+)\s*[–-]\s*(-?[\d.]+)/),v=parseFloat(x.val.replace(/[<>]/g,""));
+ const arr=r&&!/[<>]/.test(x.val)?(v<parseFloat(r[1])?"↓":v>parseFloat(r[2])?"↑":""):"";return x.val+arr}
+function labItem(k,x,lbl){const sh=labShort(k,x),v=labVal(x);return `<span class="${x.a?"ab":""}" title="${esc(x.s)}">${sh===lbl?"":esc(sh)+" "}${esc(v)}</span>`}
+function boardHtml(list,isNew){if(!list.length)return "";const tag=r=>`<span class="tt" title="sample ${r.sample!=null?hh(r.sample):"–"}">${isNew(r.at)?"NEW · ":""}${hh(r.at)}</span>`;
+ const figs=[],rows=[],more=[];
+ for(const r of list){const L=labParse(r.items),P=LABPICK[r.k],nw=isNew(r.at)?"new":"";
+  if(r.none){rows.push(`<div class="brow none ${nw}"><span class="lk">${esc(RLBL[r.k]||TESTL[r.k]||r.k)}</span><span class="muted">${L.map(x=>esc(x.s)).join("; ")}</span>${tag(r)}</div>`);continue}
+  if(TXTK.has(r.k)){rows.push(`<div class="brow ${nw}"><span class="lk">${esc(RLBL[r.k]||r.k)}</span><span class="bt">${L.map(x=>`<span class="${x.a?"ab":""}">${esc(/^(source imaging or sampling|imaging \d+|12-lead ecg|blood cultures)$/.test(x.key)?x.txt:x.s)}</span>`).join("<br>")}</span>${tag(r)}</div>`);continue}
+  const used=new Set(),pick={};
+  if(P){Object.keys(P).forEach(k=>{const x=L.find(y=>!used.has(y)&&y.val!=null&&P[k].test(y.key));if(x)used.add(x);pick[k]=x})}
+  if(P&&Object.values(pick).some(Boolean)){const v=x=>x?`<span class="${x.a?"ab":""}" title="${esc(x.s)}">${esc(x.val)}</span>`:`<span class="muted">–</span>`;
+   const rest=L.filter(x=>!used.has(x)),lab=r.k==="cbc"?"CBC":r.k==="bmp"?"BMP":(L.some(x=>/( a$|^pao2)/.test(x.key))?"ABG":"VBG");
+   if(rest.length)more.push(`<div class="bmore"><b>${lab} more:</b> ${rest.map(x=>labItem(r.k,x,"")).join(" · ")}</div>`);
+   if(r.k==="cbc")figs.push(`<div class="bfig ${nw}"><div class="cap">CBC ${tag(r)}</div><div class="fbone"><div class="c">${v(pick.wbc)}</div><div class="mid"><div class="c">${v(pick.hgb)}</div><div class="c">${v(pick.hct)}</div></div><div class="c">${v(pick.plt)}</div></div><div class="capk">WBC | Hgb / Hct | Plt</div></div>`);
+   else if(r.k==="bmp")figs.push(`<div class="bfig ${nw}"><div class="cap">BMP ${tag(r)}</div><div class="bmpf"><div class="t r">${v(pick.na)}</div><div class="t r">${v(pick.cl)}</div><div class="t r">${v(pick.bun)}</div><div class="g">${v(pick.glu)}</div><div class="r">${v(pick.k)}</div><div class="r">${v(pick.hco3)}</div><div class="r">${v(pick.cr)}</div></div><div class="capk">Na | Cl | BUN · K | HCO₃ | Cr · glucose</div></div>`);
+   else rows.push(`<div class="brow ${nw}"><span class="lk">${lab}</span><span>${v(pick.ph)} / ${v(pick.pco2)} / ${v(pick.po2)} / ${v(pick.hco3)} <span class="u">pH / pCO₂ / pO₂ / HCO₃</span></span>${tag(r)}</div>`);
+   continue}
+  const lbl=RLBL[r.k]||TESTL[r.k]||r.k;
+  rows.push(`<div class="brow ${nw}"><span class="lk">${esc(lbl)}</span><span>${L.map(x=>labItem(r.k,x,lbl)).join(" · ")}</span>${tag(r)}</div>`)}
+ return `<div class="board">${figs.length?`<div class="bfigs">${figs.join("")}</div>`:""}${rows.join("")}${more.join("")}<div class="btip">Hover or tap a value for its full name, unit and reference range.</div></div>`}
 /* N2: what became known between the last time point and this one, on this reviewer's course */
 function newSince(sim,id,i){const now=TPH[i],prev=TPH[i-1],in_=t=>t!=null&&t>prev+1e-9&&t<=now+1e-9,C=CASE,out=[];
  const r=sim.results.filter(x=>in_(x.at)).length;if(r)out.push(r+" result"+(r>1?"s":"")+" you ordered");
@@ -1234,22 +1268,28 @@ function storyHtml(C){const m=String(C.title||"").match(/^(\d+)-year-old (woman|
  return `<p class="story">${esc(s)}</p>`}
 function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp>0&&t>prev&&t<=now+1e-9,C=CASE,id=C.id;
  const fold=(key,label,n,body,peek)=>`<details class="gl rec" ${peek?`data-peek="${key}"`:""}><summary>${label}${n!=null?` (${n})`:""}</summary>${body}</details>`;
- let h=`<h2>${esc(C.title)}</h2><p class="small muted adapted">${C.practice?"<b>Practice patient (not scored).</b> ":""}A real emergency department visit from a de-identified research record. Everything shown is from the record at the time it was recorded; nothing is simulated.</p>`;
- h+=storyHtml(C);
+ let h=`<h2>${esc(C.title)}</h2>${C.practice?`<p class="small muted adapted"><b>Practice patient (not scored).</b></p>`:""}`;
+ const story=storyHtml(C);h+=story;
  const notes=imagingNotes(C).filter(n=>n.t>0&&n.t<=now+1e-9);
  if(notes.length)h+=`<h3>Symptoms noted by the ED team</h3><ul>${notes.map(n=>`<li class="${isNew(n.t)?"new":""}">${esc(n.text)} <span class="small muted">(written on the imaging order, ${esc(n.study)}, done at ${hh(n.t)})</span></li>`).join("")}</ul>`;
- h+=`<h3>Triage</h3><ul>${C.triage.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
- h+=`<h3>History</h3>${C.problems.length?`<ul>${C.problems.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:`<p class="small muted">No problem list in the record.</p>`}`;
- h+=fold("meds","Home medications",C.homeMeds.length,C.homeMeds.length?`<p class="small">${esc(C.homeMeds.join("; "))}</p>`:`<p class="small muted">None recorded.</p>`);
- h+=fold("baseline","Earlier results (before this visit)",null,`<p class="small">${esc(C.baseline||"None recorded.")}</p>`);
- if(C.prior.length)h+=fold("prior","Earlier visits",C.prior.length,`<ul class="small">${C.prior.map(p=>`<li>${p.days_before!=null?esc(p.days_before)+" days before":"Earlier"}${p.type?" · "+esc(p.type):""}${p.complaint?" · "+esc(p.complaint):""}${(p.diagnoses||[]).length?" · "+esc(p.diagnoses.join("; ")):""}${p.diagnosis?" · "+esc(p.diagnosis):""}${p.disposition?" · "+esc(p.disposition):""}</li>`).join("")}</ul>`);
- const vs=C.vitals.filter(v=>v.t<=now+1e-9),cell=x=>x==null||x===""?"–":esc(x);
- h+=`<h3>Vital signs (as recorded)</h3>`+(vs.length?`<div class="scroll"><table class="vt"><tr><th>Time</th><th>T °C</th><th>HR</th><th>RR</th><th>SpO₂</th><th>BP</th><th>MAP</th></tr>${vs.map(v=>{const m=v.map!=null?v.map:(v.sbp&&v.dbp?Math.round((v.sbp+2*v.dbp)/3):null);
-  return `<tr class="${isNew(v.t)?"new":""}"><td>${hh(v.t)}</td><td>${v.T!=null?Number(v.T).toFixed(1):"–"}</td><td>${cell(v.hr)}</td><td>${cell(v.rr)}</td><td>${v.spo2!=null?esc(v.spo2)+"%":"–"}</td><td>${v.sbp?esc(v.sbp)+"/"+cell(v.dbp):"–"}</td><td>${m!=null?`<b class="${m<65?"lowmap":""}">${m}</b>`:"–"}</td></tr>`}).join("")}</table></div>`:`<p class="small muted">No vital signs recorded yet.</p>`);
+ if(!story)h+=`<h3>Triage</h3><ul>${C.triage.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
+ const pv=(C.prior||[]).map(p=>`${p.days_before!=null?esc(p.days_before)+" days before":"Earlier"}${p.type?" · "+esc(p.type):""}${p.complaint?" · "+esc(p.complaint):""}${(p.diagnoses||[]).length?" · "+esc(p.diagnoses.join("; ")):""}${p.diagnosis?" · "+esc(p.diagnosis):""}${p.disposition?" · "+esc(p.disposition):""}`);
+ h+=`<h3>Background</h3><div class="kv"><div class="k">History</div><div>${C.problems.length?C.problems.map(esc).join(" · "):`<span class="muted">no problem list in the record</span>`}</div>
+<div class="k">Home meds</div><div>${C.homeMeds.length?C.homeMeds.map(esc).join(" · "):`<span class="muted">none recorded</span>`}</div>
+<div class="k">Earlier labs</div><div>${C.baseline?esc(C.baseline):`<span class="muted">none recorded</span>`}</div>
+<div class="k">Earlier visits</div><div>${pv.length?`<details class="pvd"><summary>${pv.length} visit${pv.length>1?"s":""}</summary><ul class="small">${pv.map(x=>`<li>${x}</li>`).join("")}</ul></details>`:`<span class="muted">none</span>`}</div></div>`;
+ /* vital signs as a flowsheet: one row per sign, one column per time. Red = outside the usual criteria: SIRS (T > 38.0 or
+    < 36.0 °C, HR > 90, RR > 20; Bone 1992), qSOFA systolic BP ≤ 100 (Singer 2016), MAP < 65 (Sepsis-3 shock), SpO2 < 90%. */
+ const vs=C.vitals.filter(v=>v.t<=now+1e-9),N=x=>x==null||x===""?null:Number(x),red=(b,x)=>`<span class="${b?"ab":""}">${x}</span>`;
+ const mapOf=v=>v.map!=null?Math.round(N(v.map)):(v.sbp&&v.dbp?Math.round((N(v.sbp)+2*N(v.dbp))/3):null);
+ const VR=[["T °C",v=>{const t=N(v.T);return t==null?"–":red(t>38||t<36,t.toFixed(1))}],["HR",v=>{const x=N(v.hr);return x==null?"–":red(x>90,x)}],
+  ["BP (MAP)",v=>{const sb=N(v.sbp),m=mapOf(v);return (sb==null?"–":red(sb<=100,esc(v.sbp)+"/"+(v.dbp??"–")))+(m!=null?` <span class="m">(${red(m<65,m)})</span>`:"")}],
+  ["RR",v=>{const x=N(v.rr);return x==null?"–":red(x>20,x)}],["SpO₂",v=>{const x=N(v.spo2);return x==null?"–":red(x<90,x+"%")}]];
+ h+=`<h3>Vital signs (as recorded)</h3>`+(vs.length?`<div class="scroll fsw"><table class="fs"><tr><th></th>${vs.map(v=>`<th class="${isNew(v.t)?"nw":""}">${hh(v.t)}</th>`).join("")}</tr>${VR.map(([l,f])=>`<tr><td class="k">${l}</td>${vs.map(v=>`<td class="${isNew(v.t)?"nw":""}">${f(v)}</td>`).join("")}</tr>`).join("")}</table></div><p class="vleg">Red: T &gt; 38.0 or &lt; 36.0 °C, HR &gt; 90, RR &gt; 20 (SIRS); systolic BP ≤ 100 (qSOFA); MAP &lt; 65; SpO₂ &lt; 90%.</p>`:`<p class="small muted">No vital signs recorded yet.</p>`);
+ if(vs.length>6)setTimeout(()=>document.querySelectorAll(".fsw").forEach(e=>e.scrollLeft=e.scrollWidth),0);
  if(sim.fluidVol(now)>0)h+=`<p class="small muted">IV fluid you ordered, given so far: ${sim.fluidVol(now)} mL. Vital signs above are the recorded ones; they do not respond to your orders.</p>`;
  const mine=sim.results.filter(r=>r.at<=now+1e-9).sort((a,b)=>a.at-b.at);
- h+=`<h3>Your results</h3>`+(mine.length?mine.map(r=>{const n=isNew(r.at),ab=r.items.filter(i=>i[1]).length;
-  return `<details class="pn ${n?"new":""} ${r.none?"none":""}" open><summary><span class="tag">${n?"NEW · ":""}${hh(r.at)}</span><b>${esc(r.name)}</b>${r.sample!=null?` <span class="small muted">sample ${hh(r.sample)}</span>`:""}${r.items.length>2?` <span class="small muted">${r.items.length} results${ab?" · "+ab+" abnormal":""}</span>`:""}</summary>${labHtml(r)}</details>`}).join(""):`<p class="muted small">${tp===0?"Results appear here once the tests you order return.":"No results yet."}</p>`);
+ h+=`<h3>Your results</h3>`+(mine.length?boardHtml(mine,isNew):`<p class="muted small">${tp===0?"Results appear here once the tests you order return.":"No results yet."}</p>`);
  const wait=[...new Set(Object.keys(sim.orders).filter(k=>!sim.results.some(r=>r.k===k&&r.at<=now+1e-9)))];
  if(wait.length)h+=`<p class="small muted">Waiting for: ${wait.map(k=>esc(TESTL[k])).join("; ")}</p>`;
  const evs=sim.events.filter(e=>e.at<=now+1e-9).sort((a,b)=>a.at-b.at),pend=sim.events.filter(e=>e.at>now+1e-9).sort((a,b)=>a.at-b.at);
@@ -1258,9 +1298,9 @@ function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp
  // the original record: results the reviewer did not order, full reports, and (after saving) what the real team did
  const ord=new Set(Object.keys(sim.orders)),other=C.rres.filter(r=>!ord.has(r.k)&&(r.avail!=null?r.avail:r.sample+(TURN[r.k]??1))<=now+1e-9);
  h+=`<h3 class="rech">From the original record</h3><p class="small muted">Folded on purpose: open only if you want to see it. Opening is recorded.</p>`;
- h+=fold("other",`Other results in the original record (you did not order them)`,other.length,other.length?other.map(r=>`<details class="pn"><summary><span class="tag">${hh(r.avail!=null?r.avail:r.sample)}</span><b>${esc(TESTL[r.k]||r.k)}</b> <span class="small muted">sample ${hh(r.sample)}</span></summary>${labHtml(r)}</details>`).join(""):`<p class="small muted">None by ${TP[tp]}.</p>`,1);
+ h+=fold("other",`Other results in the original record (you did not order them)`,other.length,other.length?boardHtml(other.map(r=>({...r,at:r.avail!=null?r.avail:r.sample})).sort((x,y)=>x.at-y.at),()=>false):`<p class="small muted">None by ${TP[tp]}.</p>`,1);
  const reps=C.reports.filter(r=>r.t<=now+1e-9);
- if(reps.length)h+=fold("reports","Full imaging and ECG reports in the original record",reps.length,reps.map(r=>`<div class="small" style="margin:6px 0"><b>${hh(r.t)} · ${r.kind==="ecg"?"ECG machine read":"Imaging report"}</b><div style="white-space:pre-wrap">${esc(r.text)}</div></div>`).join(""),1);
+ if(reps.length)h+=fold("reports","Imaging and ECG reports in the original record",reps.length,reps.map(repHtml).join(""),1);
  if(isDone("own",id,tp)){const R=C.record||{},L=[];
   (R.abx||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`Antibiotic given: ${x.med||"recorded"}`]));
   (R.fluids||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`IV fluid: ${x.ml!=null?x.ml+" mL":"volume not recorded"}${x.product?" "+x.product:""}`]));
@@ -1270,6 +1310,10 @@ function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp
   h+=fold("team",`What the actual ED team did by ${TP[tp]}`,L.length,L.length?`<ul class="small">${L.map(([t,x])=>`<li>${hh(t)} · ${esc(x)}</li>`).join("")}</ul>`:`<p class="small muted">Nothing recorded by ${TP[tp]}.</p>`,1)}
  else h+=`<p class="small muted">What the actual ED team did by ${TP[tp]} can be opened here after you save this time point.</p>`;
  return h}
+/* a report: the impression first (or the start of the text), the full report one click away */
+function repHtml(r){const t=String(r.text||""),ex=(t.match(/EXAMINATION:\s*([^\n]+)/i)||t.match(/^\s*([A-Z][A-Z0-9 ,/()-]{5,}):/m)||[])[1];
+ const im=(t.match(/IMPRESSION:\s*([\s\S]*?)(?:\n\s*\n[A-Z ]{4,}:|$)/i)||[])[1];let lead=(im||t).replace(/\s+/g," ").trim();if(lead.length>260)lead=lead.slice(0,250).replace(/\s\S*$/,"")+" …";
+ return `<div class="brow rep"><span class="lk">${r.kind==="ecg"?"ECG":"Imaging"}</span><span>${ex?`<b>${esc(ex.replace(/\s+/g," ").trim())}</b><br>`:""}${im?"<b>Impression:</b> ":r.kind==="ecg"?"Machine read: ":""}${esc(lead)}<details class="pvd"><summary>Full report</summary><div class="small" style="white-space:pre-wrap">${esc(t)}</div></details></span><span class="tt">${hh(r.t)}</span></div>`}
 /* record which folded record sections the reviewer opens (on the answer for this patient and time point) */
 document.addEventListener("toggle",e=>{const d=e.target;if(!d||!d.dataset||!d.dataset.peek||!d.open||!CASE.real)return;const tab=S.tab,c=S.cur[tab];if(!c)return;
  const a=A(tab,c.id)[c.i];if(!a)return;a.peek=a.peek||[];a.peek.push({what:d.dataset.peek,at:new Date().toISOString(),saved:!!a.done});saveSoon()},true);

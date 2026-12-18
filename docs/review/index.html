@@ -862,7 +862,8 @@ function pullSrc(html,ids){return String(html).replace(/\s*<span class="?src"?>(
 const RISK={"case-sepsis-urinary__bundle":{"T0":0.8633,"C0_5":0.8439},"case-sepsis-urinary__broad":{"T0":0.8633,"C0_5":0.8439},"case-sepsis-urinary__delayed":{"T0":0.8633,"C1":0.8479},"case-pe__bundle":{"T0":0.8005,"C0_5":0.7704},"case-pe__broad":{"T0":0.8005,"C0_5":0.7397},"case-pe__delayed":{"T0":0.8005,"C1":0.7014},"case-hf__bundle":{"T0":0.2063,"C0_5":0.1666},"case-hf__broad":{"T0":0.2063,"C0_5":0.1468},"case-hf__delayed":{"T0":0.2063,"C1":0.1297},"case-tox__bundle":{"T0":0.2612,"C0_5":0.3729,"C1":0.6333,"C3":0.1885},"case-tox__broad":{"T0":0.2612,"C0_5":0.3568,"C1":0.6333},"case-tox__delayed":{"T0":0.2612,"C1":0.2763,"C3":0.1885},"case-acs__bundle":{"T0":0.8665,"C0_5":0.9053,"C1":0.9166,"C3":0.9231},"case-acs__broad":{"T0":0.8665,"C0_5":0.8988,"C1":0.8625},"case-acs__delayed":{"T0":0.8665,"C1":0.7741,"C3":0.8803}};
 const CPS=["T0","C0_5","C1","C3","C6"];
 function riskOf(R){if(R.risk!=null)return R.risk;const m=R.prerun&&RISK[R.prerun.path];if(!m)return null;let v=null;for(const c of CPS){if(m[c]!=null)v=m[c];if(c===R.prerun.checkpoint)break}return v}
-function cardHtml(R){const ids=[];const conf=p=>p.pct!=null?`<span class="conf conf-${lvl(p.pct)}"${p.rule?' title="A fixed rule in RADAR gave this answer; the percentage is how often such an answer was right in 600 past patients"':""}>confidence ${Math.round(p.pct)}% · ${p.rule?"rule":lvl(p.pct)}</span>`:p.lik!=null?`<span class="conf conf-lik" title="RADAR left this undecided; the percentage is how likely it is, from 600 past patients">${Math.round(p.lik)}% likely</span>`:p.rule?`<span class="conf conf-rule" title="A fixed rule in RADAR decided this item, so RADAR gives no confidence for it">fixed rule</span>`:p.conf?`<span class="conf conf-${p.conf}">confidence: ${p.conf}</span>`:"";
+function cardHtml(R){return radarTidyHtml(cardHtml0(R))}
+function cardHtml0(R){const ids=[];const conf=p=>p.pct!=null?`<span class="conf conf-${lvl(p.pct)}"${p.rule?' title="A fixed rule in RADAR gave this answer; the percentage is how often such an answer was right in 600 past patients"':""}>confidence ${Math.round(p.pct)}% · ${p.rule?"rule":lvl(p.pct)}</span>`:p.lik!=null?`<span class="conf conf-lik" title="RADAR left this undecided; the percentage is how likely it is, from 600 past patients">${Math.round(p.lik)}% likely</span>`:p.rule?`<span class="conf conf-rule" title="A fixed rule in RADAR decided this item, so RADAR gives no confidence for it">fixed rule</span>`:p.conf?`<span class="conf conf-${p.conf}">confidence: ${p.conf}</span>`:"";
  const prep=it=>({txt:hum(pullSrc(it.txt,ids)),F:(it.forr||[]).map(x=>hum(pullSrc(x,ids))),G:(it.against||[]).map(x=>hum(pullSrc(x,ids))),M:(it.more||[]).map(x=>hum(pullSrc(x,ids))),conf:it.conf,pct:it.pct,lik:it.lik,rule:it.rule});
  const tip=p=>p.F.length||p.G.length||p.M.length?`<span class="tipbox">${p.F.length?`<span><b>For:</b> ${p.F.join("; ")}</span>`:""}${p.G.length?`<span><b>Against:</b> ${p.G.join("; ")}</span>`:""}${p.M.length?`<span class="more"><b>More data needed:</b> ${p.M.join("; ")}</span>`:""}</span>`:"";
  const line=(it,why)=>{const p=prep(it),t=tip(p);return `<li class="${t?"tipw":""}" ${t?'tabindex="0"':""}>${p.txt} ${conf(p)}${why&&p.F[0]?`<div class="ev1">${p.F[0]}</div>`:""}${t}</li>`};
@@ -1092,7 +1093,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-18T04:09:43Z";
+const BUILD="real-2 2026-12-18T04:28:56Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1153,7 +1154,38 @@ const RKEYS={cultures:1,lactate:1,cbc:1,bmp:1,lft:1,coag:1,troponin:1,bnp:1,uds:
 /* an entry written in capitals in the source ("HYPERTENSION") is shown in sentence case; common abbreviations stay in capitals */
 const ACR=/\b(copd|chf|hiv|aids|esrd|ckd|cad|gerd|dvt|pe|uti|mi|cva|tia|osa|bph|iddm|niddm|hcv|hbv|icd|nos|ii|iii|iv|dm|htn|afib|svt|pvd|pad|ra|sle|ms|tb|mrsa|vre|ed|icu|bmi|ptsd|adhd|ibs|ibd|pcos|nstemi|stemi|cabg|pci|aaa|avm|sbo|gi|ent|po|iv|pr|hcl|er|xr|sr|dr|ec)\b/gi;
 const tidyCase=x=>{x=String(x);if(x.length<5||x!==x.toUpperCase()||!/[A-Z]{3}/.test(x))return x;const l=x.toLowerCase();return (l.charAt(0).toUpperCase()+l.slice(1)).replace(ACR,m=>m.toUpperCase())};
-function realToCase(v,practice){return {id:v.id,real:true,practice,title:String(v.title||"Patient").replace(/· _{2,}\s*$/,"· no chief complaint recorded"),triage:v.triage||[],problems:(v.problems||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())).map(tidyCase),homeMeds:(v.homeMeds||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())).map(tidyCase),
+/* PY-239 display helpers (2026-12-17). Nothing here adds information; the record's own words are kept or spelled out.
+   COMORB: the comorbidity flags in the case files are Charlson (cci_) and Elixhauser (eci_) categories under short code
+   names (DM1 = diabetes without complications, not type 1). They are shown by their category name. */
+const COMORB={MI:"Myocardial infarction",CHF:"Heart failure",PVD:"Peripheral vascular disease",Stroke:"Cerebrovascular disease",Pulmonary:"Chronic lung disease",Rheumatic:"Rheumatic disease",PUD:"Peptic ulcer disease",
+ Liver:"Liver disease",Liver1:"Mild liver disease",Liver2:"Moderate or severe liver disease",DM1:"Diabetes without complications",DM2:"Diabetes with complications",Paralysis:"Hemiplegia or paraplegia",Renal:"Kidney disease",
+ Cancer1:"Cancer",Cancer2:"Metastatic cancer",Tumor1:"Solid tumor without metastasis",Tumor2:"Metastatic cancer",HIV:"HIV infection",Arrhythmia:"Cardiac arrhythmia",Valvular:"Valvular heart disease",PHTN:"Pulmonary circulation disorder",
+ HTN1:"Hypertension",HTN2:"Hypertension with complications",NeuroOther:"Other neurological disorder",Hypothyroid:"Hypothyroidism",Lymphoma:"Lymphoma",Coagulopathy:"Coagulopathy",Obesity:"Obesity",WeightLoss:"Weight loss",
+ FluidsLytes:"Fluid and electrolyte disorder",BloodLoss:"Blood loss anemia",Anemia:"Deficiency anemia",Alcohol:"Alcohol use disorder",Drugs:"Drug use disorder",Psychoses:"Psychosis",Depression:"Depression",Dementia:"Dementia"};
+function tidyProblems(xs){xs=(xs||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())&&!/^Activity,|place of occurrence/i.test(String(x)));
+ const has=k=>xs.includes(k);   // the same disease under two category systems is listed once, by the more specific name
+ xs=xs.filter(x=>!(x==="Liver"&&(has("Liver1")||has("Liver2")))&&!(x==="Cancer1"&&(has("Tumor1")||has("Tumor2")||has("Cancer2")))&&!(x==="Tumor1"&&(has("Tumor2")||has("Cancer2")))&&!(x==="HTN1"&&has("HTN2"))&&!(x==="DM1"&&has("DM2"))&&!(x==="Liver1"&&has("Liver2")));
+ return [...new Set(xs.map(x=>COMORB[x]||tidyCase(x)))]}
+const VISIT_TYPE={"EW EMER.":"Emergency admission","EU OBSERVATION":"ED observation","OBSERVATION ADMIT":"Observation admission","URGENT":"Urgent admission","DIRECT OBSERVATION":"Direct observation","DIRECT EMER.":"Direct emergency admission",
+ "SURGICAL SAME DAY ADMISSION":"Same-day surgery admission","ELECTIVE":"Elective admission","AMBULATORY OBSERVATION":"Ambulatory observation"};
+/* the chief complaint in a title, with the same abbreviations spelled out as in the opening account */
+function titleCC(cc){cc=String(cc||"").toLowerCase().trim();if(typeof CC_FIX==="undefined"||!cc||/^no chief complaint/.test(cc))return cc;
+ for(const [re,to] of CC_FIX.slice(0,5))cc=cc.replace(re,to);
+ return cc.split(/\s*[,;\/]\s*/).filter(Boolean).map(x=>{for(const [re,to] of CC_FIX.slice(5))x=x.replace(re,to);return x.trim().replace(/^as a transfer from another hospital$/,"transfer from another hospital").replace(/^for a psychiatric evaluation$/,"psychiatric evaluation").replace(/^an? /,"")}).filter(Boolean).join(", ")}
+/* drug and fluid names as written in orders ("CEFTRIAXONE", "LR IV BOLUS - 1000 ML") in plain form */
+const drugName=x=>{x=String(x||"").trim();return x&&x===x.toUpperCase()?x.toLowerCase().replace(/\b(iv|po|im|ns|lr|d5w)\b/g,m=>m.toUpperCase()):x};
+const fluidName=x=>{x=String(x||"").replace(/\s*-\s*\d[\d,.]*\s*ML\b/i,"").replace(/\bIV\b/gi,"").replace(/\s+/g," ").trim();const bolus=/\bbolus\b/i.test(x);x=x.replace(/\bbolus\b/i,"").trim();
+ x=/^(LR|lactated ringer)/i.test(x)?"lactated Ringer's":/^(NS|normal saline|sodium chloride 0\.9)/i.test(x)?"normal saline":x.toLowerCase();return (x+(bolus?" bolus":"")).trim()};
+/* PY-239, RADAR's card: program words left in RADAR's own sentences are put in plain words; the meaning is not changed
+   ("shock concern is false" -> "shock concern: no", "value null" -> "value not recorded", "agent1" -> "RADAR"). */
+function radarTidy(t){return t.replace(/\(recorded as '?_{2,}'?\)/g,"(not recorded)").replace(/'?_{2,}'?/g,"not recorded")
+ .replace(/\brecorded as null\b/gi,"not recorded").replace(/\b(?:is |= ?)?null\b/gi,m=>(/^is /i.test(m)?"is ":"")+"not recorded")
+ .replace(/\bagent\s?[1-4]\b/gi,"RADAR")
+ .replace(/(?:\s+(?:is |= ?)?|\s*=\s*)false\b(?! (?:positive|negative|alarm|lumen))/gi,": no").replace(/\s*=\s*true\b/gi,": yes").replace(/\s+(?:is |= ?)?true(?=\s*(?:[;,.)]|$| at | \(|For:|Against:))/gi,": yes")
+ .replace(/ ,/g,",")}
+const radarTidyHtml=h=>typeof CASE!=="undefined"&&CASE&&CASE.real?h.replace(/>([^<]+)</g,(m,t)=>">"+radarTidy(t)+"<"):h;
+function realToCase(v,practice){const t0=String(v.title||"Patient").replace(/· _{2,}\s*$/,"· no chief complaint recorded"),tm=t0.match(/^(\d+-year-old \w+) · (.*)$/);
+ return {id:v.id,real:true,practice,title:tm?tm[1]+" · "+titleCC(tm[2]):t0,titleRaw:t0,triage:v.triage||[],problems:tidyProblems(v.problems),homeMeds:(v.homeMeds||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())).map(x=>tidyCase(x).replace(/,(?=\S)/g,", ")),
  baseline:v.baseline||"",weight:70,weightUnknown:true,abx:"as ordered",vitals:(v.vitals||[]).filter(x=>["T","hr","rr","spo2","sbp"].some(k=>x[k]!=null&&x[k]!=="")),rres:v.results||[],reports:v.reports||[],prior:v.prior_visits||[],
  record:v.record||{},card:v.card||null,modelNote:""}}
 
@@ -1304,7 +1336,7 @@ function imagingNotes(C){return (C.reports||[]).filter(r=>r.kind!=="ecg").map(r=
   const x=fillBlanks(cleanIndication(m[1].split("//")[0]),C).trim();if(!/[a-z]{3}/i.test(x))return null;
   const ex=(t.match(/EXAMINATION:\s*([^\n]+)/i)||t.match(/^\s*([A-Z][A-Z0-9 ,/()-]{5,}):/m)||[])[1];
   return {t:r.t,text:x,study:ex&&!/^INDICATION$/i.test(ex.trim())?ex.replace(/\s+/g," ").trim():null}}).filter(Boolean)}
-function storyHtml(C){const m=String(C.title||"").match(/^(\d+)-year-old (woman|man) · (.*)$/);if(!m)return "";
+function storyHtml(C){const m=String(C.titleRaw||C.title||"").match(/^(\d+)-year-old (woman|man) · (.*)$/);if(!m)return "";
  const [,age,sex,cc]=m,he=sex==="woman"?"she":"he",his=sex==="woman"?"her":"his",Cap=w=>w[0].toUpperCase()+w.slice(1),tr=C.triage||[];
  const arr=/walk-in/i.test(tr[0]||"")?"walked in to":/ambulance/i.test(tr[0]||"")?"arrived by ambulance at":"came to",esi=((tr[0]||"").match(/ESI (\d)/)||[])[1];
  const v=tr[1]||"",bp=((tr[2]||"").match(/BP (\d+\/\d+)/)||[])[1],pain=((tr[2]||"").match(/pain (\d+)\/10/)||[])[1];
@@ -1325,7 +1357,7 @@ function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp
  const notes=imagingNotes(C).filter(n=>n.t>0&&n.t<=now+1e-9);
  if(notes.length)h+=`<h3>Symptoms noted by the ED team</h3><ul>${notes.map(n=>`<li class="${isNew(n.t)?"new":""}">${esc(n.text)} <span class="small muted">(written on the imaging order${n.study?", "+esc(n.study):""}, done at ${hh(n.t)})</span></li>`).join("")}</ul>`;
  if(!story)h+=`<h3>Triage</h3><ul>${C.triage.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
- const pv=(C.prior||[]).map(p=>`${p.days_before!=null?(Math.round(p.days_before)<1?"Less than 1 day before":Math.round(p.days_before)+(Math.round(p.days_before)===1?" day before":" days before")):"Earlier"}${p.type?" · "+esc(p.type):""}${p.complaint?" · "+esc(p.complaint):""}${(p.diagnoses||[]).length?" · "+esc(p.diagnoses.join("; ")):""}${p.diagnosis?" · "+esc(p.diagnosis):""}${p.disposition?" · "+esc(p.disposition):""}`);
+ const pv=(C.prior||[]).filter(p=>p.type||p.complaint||(p.diagnoses||[]).length||p.diagnosis||p.disposition).map(p=>`${p.days_before!=null?(Math.round(p.days_before)<1?"Less than 1 day before":Math.round(p.days_before)+(Math.round(p.days_before)===1?" day before":" days before")):"Earlier"}${p.type?" · "+esc(VISIT_TYPE[String(p.type).trim()]||tidyCase(p.type)):""}${p.complaint?" · "+esc(tidyCase(p.complaint)):""}${(p.diagnoses||[]).length?" · "+esc(p.diagnoses.map(tidyCase).join("; ")):""}${p.diagnosis?" · "+esc(tidyCase(p.diagnosis)):""}${p.disposition?" · "+esc(tidyCase(p.disposition)):""}`);
  h+=`<h3>Background</h3><div class="kv"><div class="k">History</div><div>${C.problems.length?C.problems.map(esc).join(" · "):`<span class="muted">no problem list in the record</span>`}</div>
 <div class="k">Home meds</div><div>${C.homeMeds.length?C.homeMeds.map(esc).join(" · "):`<span class="muted">none recorded</span>`}</div>
 <div class="k">Earlier labs</div><div>${C.baseline?esc(C.baseline):`<span class="muted">none recorded</span>`}</div>
@@ -1356,9 +1388,9 @@ function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp
  const reps=C.reports.filter(r=>r.t<=now+1e-9);
  if(reps.length)h+=fold("reports","Imaging and ECG reports in the original record",reps.length,reps.map(repHtml).join(""),1);
  if(isDone("own",id,tp)){const R=C.record||{},L=[];
-  (R.abx||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`Antibiotic given: ${x.med||"recorded"}`]));
-  (R.fluids||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`IV fluid: ${x.ml!=null?x.ml+" mL":"volume not recorded"}${x.product?" "+x.product:""}`]));
-  (R.vaso||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`Vasopressor started: ${x.agent||"recorded"}`]));
+  (R.abx||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`Antibiotic given: ${drugName(x.med)||"recorded"}`]));
+  (R.fluids||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`IV fluid: ${x.ml!=null?x.ml+" mL":"volume not recorded"}${x.product?" "+fluidName(x.product):""}`]));
+  (R.vaso||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`Vasopressor started: ${drugName(x.agent)||"recorded"}`]));
   Object.entries(R.first_test||{}).filter(([,t])=>t<=now+1e-9).forEach(([k,t])=>L.push([t,`Test sample taken: ${TESTL[k]||k}`]));
   L.sort((a,b)=>a[0]-b[0]);
   h+=fold("team",`What the actual ED team did by ${TP[tp]}`,L.length,L.length?`<ul class="small">${L.map(([t,x])=>`<li>${hh(t)} · ${esc(x)}</li>`).join("")}</ul>`:`<p class="small muted">Nothing recorded by ${TP[tp]}.</p>`,1)}

@@ -46,6 +46,12 @@ ul{margin:4px 0;padding-left:20px} li{margin:2px 0}
 .tag{font-family:var(--f-mono);font-size:11.5px;color:var(--newink);font-weight:500;margin-right:6px}
 .src{font-family:var(--f-mono);font-size:11px;color:var(--maroon);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-left:6px;white-space:nowrap}
 .badge{display:inline-block;font-weight:700;border-radius:8px;padding:3px 10px;margin:0 6px 6px 0;border:2px solid var(--maroon);color:var(--maroon)}
+.sepsl{margin:2px 0 12px}.sepsl-h{font-size:13.5px}
+.sl{position:relative;height:8px;border-radius:999px;background:color-mix(in srgb,var(--maroon) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--maroon) 28%,var(--line));margin:30px 10px 6px}
+.sl .fill{position:absolute;left:0;top:-1px;bottom:-1px;border-radius:999px;background:var(--maroon)}
+.sl .th{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;background:var(--maroon);border:3px solid var(--surface);box-shadow:0 0 0 1px var(--maroon);transform:translate(-50%,-50%)}
+.sl .num{position:absolute;top:-28px;transform:translateX(-50%);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+.sl-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
 .badge.fill{background:var(--maroon);color:var(--onmaroon)}
 table.form{width:100%;border-collapse:collapse}
 table.form td{padding:7px 4px;border-top:1px solid var(--line);vertical-align:top}
@@ -81,6 +87,7 @@ a.btnlink{display:inline-block;font-weight:600;border-radius:9px;padding:9px 18p
 details.pn{margin:4px 0;padding:2px 6px;border-radius:6px}details.pn.new{background:var(--newtint)}details.pn summary{cursor:pointer;font-size:13px}
 .hint{font-weight:400;margin-top:2px;line-height:1.35}.lowmap{color:var(--o-red)}
 .pv{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12.5px;padding:3px 0 4px 14px}
+.story{font-size:15.5px;line-height:1.55;margin:4px 0 10px}
 .labfig{padding:4px 0 6px 14px}.labfig .ab{color:#8a1538;font-weight:700}.labcap{font-size:11.5px;color:var(--muted,#6b6b70)}.labmore{font-size:12px;color:var(--muted,#6b6b70);margin-top:4px;line-height:1.5}
 .fbone{display:inline-flex;align-items:center;font-size:14px;font-variant-numeric:tabular-nums;margin:2px 0}.fbone .c{padding:1px 9px;text-align:center}.fbone .mid{display:grid;border-left:1.5px solid currentColor;border-right:1.5px solid currentColor}.fbone .mid .c:first-child{border-bottom:1.5px solid currentColor}
 .bmpf{display:inline-grid;grid-template-columns:auto auto auto auto;font-size:14px;font-variant-numeric:tabular-nums;margin:2px 0}.bmpf div{padding:1px 9px;text-align:center}.bmpf .t{border-bottom:1.5px solid currentColor}.bmpf .r{border-right:1.5px solid currentColor}.bmpf .g{grid-row:1/3;grid-column:4;display:flex;align-items:center}
@@ -872,8 +879,12 @@ function cardHtml(R){const ids=[];const conf=p=>p.pct!=null?`<span class="conf c
   if(it&&!/not yet decided/i.test(plain(it.txt)))h+=`<h3>Level of care</h3><ul class="cardlist">${line(it,false)}</ul>`}
  const bItem=(s,re)=>s?s.items.find(x=>re.test(plain(x.txt))):null,bConf=it=>!it?"":it.pct!=null?`${Math.round(it.pct)}%`:it.lik!=null?`${Math.round(it.lik)}% likely`:it.rule?"fixed rule":"";
  const rk=riskOf(R),extra=[rk!=null?(/unlikely/i.test(String(R.badges[0]&&R.badges[0][0]))?`confidence ${Math.round(100-rk*100)}%`:`${Math.round(rk*100)}% likely`):"",(bConf(bItem(A,/^Shock/i))||(R.shockPct!=null?`${Math.round(R.badges[1]&&/^Shock:\s*no\b/i.test(String(R.badges[1][0]))?100-R.shockPct:R.shockPct)}%`:"")),bConf(L?(L.items.filter(x=>/Level of care|Now:/.test(x.txt)).slice(-1)[0]||null):null)].map((x,i)=>i&&/^\d+%$/.test(x)?`confidence ${x}`:x);
- const badges=R.badges.map((b,i)=>[b[0],b[1],extra[i]||""]).filter(([t])=>!/not yet decided/i.test(t));
- return `<div class="panel radar"><h3 style="margin-top:0">RADAR's card at ${TP[tp]}${R.prerun?" · run in advance":R.live?(CASE.real?"":" · live"):""}</h3><div>${badges.map(([t,f,x])=>`<span class="badge ${f?"fill":""}">${esc(hum(t))}${x?` <span style="font-weight:400">· ${esc(x)}</span>`:""}</span>`).join("")}</div>
+ /* N4 (Nick, 2026-12-14; Yana 2026-12-17): the chance of sepsis as a slider from no sepsis (0) to sepsis (100), filled up
+    to RADAR's estimate, instead of a category word with a percentage. Only here; the rest of the card is unchanged. */
+ const slide=rk!=null?Math.max(0,Math.min(100,Math.round(rk*100))):null;
+ const badges=R.badges.map((b,i)=>[b[0],b[1],extra[i]||"",i]).filter(([t,,,i])=>!/not yet decided/i.test(t)&&!(i===0&&slide!=null));
+ const slider=slide==null?"":`<div class="sepsl" role="img" aria-label="Chance of sepsis estimated by RADAR: ${slide} percent"><div class="sepsl-h"><b>Chance of sepsis, estimated by RADAR</b> <span class="small muted">· for reference only</span></div><div class="sl"><div class="fill" style="width:${slide}%"></div><div class="th" style="left:${slide}%"></div><div class="num" style="left:${slide}%">${slide}%</div></div><div class="sl-ends"><span>No sepsis · 0</span><span>100 · Sepsis</span></div></div>`;
+ return `<div class="panel radar"><h3 style="margin-top:0">RADAR's card at ${TP[tp]}${R.prerun?" · run in advance":R.live?(CASE.real?"":" · live"):""}</h3>${slider}<div>${badges.map(([t,f,x])=>`<span class="badge ${f?"fill":""}">${esc(hum(t))}${x?` <span style="font-weight:400">· ${esc(x)}</span>`:""}</span>`).join("")}</div>
 ${A&&A.items.some(it=>/raised from unlikely/.test(String(it.txt)))?`<p class="small" style="margin:2px 0 4px"><b>Why "${esc(((A.items.map(it=>String(it.txt).match(/Sepsis:\s*<b>([^<]+)<\/b>/)).find(Boolean))||[,"possible"])[1].replace(/ sepsis$/,""))}":</b> RADAR's assessment alone gave "unlikely"${A.items.some(it=>/Evidence of infection:\s*<b>no/.test(String(it.txt)))?" (no evidence of infection, so it asked no further questions)":""}; RADAR's risk model raised the category.</p>`:""}
  <p class="small muted" style="margin:2px 0 0">Only what RADAR advises doing is listed. Hover over an item (or tap it) to see RADAR's reasons.</p>${h}
  ${ids.length?`<details class="gl" style="margin-top:10px"><summary>Guideline items cited (${ids.length})</summary><ul>${ids.map(x=>{const G=glLoc(x);return `<li>${esc(G.txt)} <button type="button" class="cp" data-copy="${esc(G.find)}">Copy to search</button>${G.url?` <a href="${G.url}" target="_blank" rel="noopener">Open the guideline</a>`:""}</li>`}).join("")}</ul><span class="small muted">The guideline text is not shown here; use the reference to find it. </span><a href="../kg/" target="_blank" rel="noopener">Open the knowledge graph</a></details>`:""}</div>`}
@@ -1069,7 +1080,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-18T01:51:49Z";
+const BUILD="real-2 2026-12-18T01:56:55Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1187,9 +1198,46 @@ function newSince(sim,id,i){const now=TPH[i],prev=TPH[i-1],in_=t=>t!=null&&t>pre
  const ord=new Set(Object.keys(sim.orders)),o=(C.rres||[]).filter(x=>!ord.has(x.k)&&in_(x.avail!=null?x.avail:x.sample+(TURN[x.k]??1))).length;if(o)out.push(o+" other result"+(o>1?"s":"")+" in the record");
  const p=(C.reports||[]).filter(x=>in_(x.t)).length;if(p)out.push(p+" report"+(p>1?"s":"")+" in the record");
  return out}
+/* N5 (Nick, 2026-12-14): a short account of the patient at triage, built from what was known at T0 (age, sex, arrival,
+   chief complaint, triage vital signs, ESI, history, home medicines) with a fixed template; abbreviations are spelled
+   out. No language model writes it, so nothing is added that is not in the record.
+   N3: symptoms written on imaging orders (the INDICATION line of the radiology report, BIDMC only), shown from the time
+   of that study: in the T0 account if the study was done at or before arrival, otherwise as new information later.
+   Only the part before "//" is kept (after it the ordering clinician's question would show the team's thinking). */
+const CC_FIX=[[/\bs\s*\/\s*p\s+arrest\b/,"after a cardiac arrest"],[/\bs\s*\/\s*p\s+fall\b/,"after a fall"],[/\bs\s*\/\s*p\b/,"after"],[/\bn\s*\/\s*v\s*\/\s*d\b/,"nausea; vomiting; diarrhea"],[/\bn\s*\/\s*v\b/,"nausea; vomiting"],
+ [/\bbrbpr\b/,"bright red blood from the rectum"],[/\babd\b/,"abdominal"],[/\bsob\b/,"shortness of breath"],[/\bili\b/,"an influenza-like illness"],[/\bl dvt\b/,"a left-leg deep vein thrombosis"],[/\bdvt\b/,"a deep vein thrombosis"],
+ [/^pe$/,"a pulmonary embolism"],[/\bhypoxic on ra\b/,"low oxygen on room air"],[/\bpsych eval\b/,"for a psychiatric evaluation"],[/\bekg\b/,"ECG"],[/\bpost-op problem\b/,"a problem after surgery"],[/^transfer$/,"as a transfer from another hospital"],
+ [/\bhidrandenitis\b/,"hidradenitis"],[/^r\b/,"right"],[/^l\b/,"left"],[/\bmotorcycle crash\b/,"after a motorcycle crash"],[/^pregnant$/,"pregnancy"]];
+function ccPhrase(cc){cc=String(cc||"").toLowerCase().trim();if(!cc||/^_+$/.test(cc)||cc.startsWith("no chief complaint"))return null;
+ for(const [re,to] of CC_FIX.slice(0,5))cc=cc.replace(re,to);
+ const parts=cc.split(/\s*[,;\/]\s*/).filter(Boolean).map(x=>{for(const [re,to] of CC_FIX.slice(5))x=x.replace(re,to);return x.trim()}).filter(x=>x&&!/^_+$/.test(x));
+ if(!parts.length)return null;const w=parts.filter(x=>!/^(after|for|as) /.test(x)),o=parts.filter(x=>/^(after|for|as) /.test(x));
+ const and=xs=>xs.length<2?xs.join(""):xs.slice(0,-1).join(", ")+" and "+xs[xs.length-1];return [w.length?"with "+and(w):"",...o].filter(Boolean).join(", ")}
+function imagingNotes(C){return (C.reports||[]).filter(r=>r.kind!=="ecg").map(r=>{const t=String(r.text||""),m=t.match(/INDICATION:\s*([\s\S]*?)(?:\n\s*\n|TECHNIQUE:|COMPARISON:|FINDINGS:|IMPRESSION:|$)/i);if(!m)return null;
+  let x=m[1].split("//")[0].replace(/\s+/g," ").replace(/^(history|clinical history)\s*:\s*/i,"").trim();
+  x=x.replace(/^[^,.;]*?(_{2,}|\byear\b|\byo\b|y\/o)[^,.;]*?\b(with|w\/|presenting with|p\/w|who presents with|c\/o)\s+/i,"").replace(/^(with|w\/)\s+/i,"").replace(/[.\s]+$/,"").replace(/_{2,}/g,"[removed]");
+  if(!/[a-z]{3}/i.test(x)||/^_+$/.test(x))return null;const ex=(t.match(/EXAMINATION:\s*([^\n]+)/i)||[])[1];
+  return {t:r.t,text:x,study:ex?ex.replace(/\s+/g," ").trim():"an imaging study"}}).filter(Boolean)}
+function storyHtml(C){const m=String(C.title||"").match(/^(\d+)-year-old (woman|man) · (.*)$/);if(!m)return "";
+ const [,age,sex,cc]=m,he=sex==="woman"?"she":"he",his=sex==="woman"?"her":"his",Cap=w=>w[0].toUpperCase()+w.slice(1),tr=C.triage||[];
+ const arr=/walk-in/i.test(tr[0]||"")?"walked in to":/ambulance/i.test(tr[0]||"")?"arrived by ambulance at":"came to",esi=((tr[0]||"").match(/ESI (\d)/)||[])[1];
+ const v=tr[1]||"",bp=((tr[2]||"").match(/BP (\d+\/\d+)/)||[])[1],pain=((tr[2]||"").match(/pain (\d+)\/10/)||[])[1];
+ const g=re=>(v.match(re)||[])[1],T=g(/T ([\d.]+)/),HR=g(/HR (\d+)/),RR=g(/RR (\d+)/),SP=g(/SpO₂ (\d+)/);
+ const ccp=ccPhrase(cc);let s=`A ${age}-year-old ${sex} ${arr} the emergency department${ccp?" "+ccp:""}.`;
+ if(pain!=null)s+=pain==="0"?` ${Cap(he)} reported no pain.`:` ${Cap(he)} rated ${his} pain ${pain} out of 10.`;
+ const vs=[T&&`temperature was ${T} °C`,HR&&`heart rate ${HR}`,RR&&`breathing rate ${RR}`,SP&&`oxygen saturation ${SP}%`,bp&&`blood pressure ${bp}`].filter(Boolean);
+ if(vs.length){if(!T)vs[0]=vs[0].replace(/^(\S+ \S+|\S+) /,"$1 was ");s+=` At triage ${his} ${vs.slice(0,-1).join(", ")}${vs.length>1?" and ":""}${vs[vs.length-1]}.`}
+ if(esi)s+=` ${Cap(he)} was given triage level ESI ${esi}.`;
+ const pr=(C.problems||[]).filter(x=>x&&!/^_+$/.test(x));if(pr.length)s+=` ${Cap(his)} history includes ${pr.length>5?pr.slice(0,5).join(", ")+` and ${pr.length-5} more`:(pr.length<2?pr[0]:pr.slice(0,-1).join(", ")+" and "+pr[pr.length-1])}.`;
+ if((C.homeMeds||[]).length)s+=` ${Cap(he)} takes ${C.homeMeds.length} medicine${C.homeMeds.length>1?"s":""} at home.`;
+ const pre=imagingNotes(C).filter(n=>n.t<=0);if(pre.length)s+=` Symptoms written on the imaging order (${pre.map(n=>n.study).join("; ")}) at arrival: ${pre.map(n=>n.text).join("; ")}.`;
+ return `<p class="story">${esc(s)}</p>`}
 function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp>0&&t>prev&&t<=now+1e-9,C=CASE,id=C.id;
  const fold=(key,label,n,body,peek)=>`<details class="gl rec" ${peek?`data-peek="${key}"`:""}><summary>${label}${n!=null?` (${n})`:""}</summary>${body}</details>`;
  let h=`<h2>${esc(C.title)}</h2><p class="small muted adapted">${C.practice?"<b>Practice patient (not scored).</b> ":""}A real emergency department visit from a de-identified research record. Everything shown is from the record at the time it was recorded; nothing is simulated.</p>`;
+ h+=storyHtml(C);
+ const notes=imagingNotes(C).filter(n=>n.t>0&&n.t<=now+1e-9);
+ if(notes.length)h+=`<h3>Symptoms noted by the ED team</h3><ul>${notes.map(n=>`<li class="${isNew(n.t)?"new":""}">${esc(n.text)} <span class="small muted">(written on the imaging order, ${esc(n.study)}, done at ${hh(n.t)})</span></li>`).join("")}</ul>`;
  h+=`<h3>Triage</h3><ul>${C.triage.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
  h+=`<h3>History</h3>${C.problems.length?`<ul>${C.problems.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:`<p class="small muted">No problem list in the record.</p>`}`;
  h+=fold("meds","Home medications",C.homeMeds.length,C.homeMeds.length?`<p class="small">${esc(C.homeMeds.join("; "))}</p>`:`<p class="small muted">None recorded.</p>`);

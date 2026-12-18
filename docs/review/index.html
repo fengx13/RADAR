@@ -1093,7 +1093,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-18T05:20:03Z";
+const BUILD="real-2 2026-12-18T16:49:45Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1168,9 +1168,9 @@ function tidyProblems(xs){xs=(xs||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.t
  return [...new Set(xs.map(x=>COMORB[x]||icdWords(tidyCase(x))))]}
 /* ICD-10-CM short descriptions spelled out ("Prsnl hx of TIA ... w/o resid deficits"); billing tags such as (CMS/HCC) dropped */
 const ICDW={unsp:"unspecified",oth:"other","w/o":"without",init:"initial",encntr:"encounter",subs:"subsequent",hx:"history",prsnl:"personal",athscl:"atherosclerotic",pctrs:"pectoris",fx:"fracture",spcf:"specified",obst:"obstruction",
- infct:"infection",hrt:"heart",resp:"respiratory",extrm:"extremity",malig:"malignant",immunolog:"immunologic",cereb:"cerebral",infrc:"infarction",resid:"residual",immunosup:"immunosuppression",unil:"unilateral","d/t":"due to",dis:"disease","org/tiss":"organs or tissues"};
+ infct:"infection",hrt:"heart",resp:"respiratory",extrm:"extremity",malig:"malignant",immunolog:"immunologic",cereb:"cerebral",infrc:"infarction",resid:"residual",immunosup:"immunosuppression",unil:"unilateral","d/t":"due to",dis:"disease","org/tiss":"organs or tissues",w:"with",clos:"closed",gangr:"gangrene",recur:"recurrent",cond:"condition",assoc:"associated",lev:"level",pulmon:"pulmonary",comp:"complication",prt:"part",perf:"perforation",loc:"localized",abscs:"abscess",ischem:"ischemic",circ:"circulatory",sys:"system",mclr:"macular",degn:"degeneration",physiol:"physiological",contracep:"contraceptive",dev:"device",bec:"because of",crd:"carried",pt:"patient",bi:"bilateral",ang:"angina",fail:"failure",idio:"idiopathic",sec:"secondary",thombos:"thrombosis","proc/trtmt":"procedure or treatment","slip/trip":"slipping or tripping"};
 function icdWords(x){x=String(x).replace(/\s*\((?:CMS[\/-]HCC|HCC|CMS)\)/gi,"").replace(/\bw\/(?!o\b)(?=[a-z])/gi,"with ").replace(/\bcor art\b/gi,"coronary artery");
- return x.replace(/[A-Za-z]+\/[A-Za-z]+|[A-Za-z]+/g,w=>{const r=ICDW[w.toLowerCase()];return r?(w[0]===w[0].toUpperCase()&&w.length>1?r[0].toUpperCase()+r.slice(1):r):w}).replace(/\s{2,}/g," ").trim()}
+ return x.replace(/[A-Za-z]+\/[A-Za-z]+|[A-Za-z]+/g,w=>{const r=w.length>1&&w===w.toUpperCase()?null:ICDW[w.toLowerCase()];return r?(w[0]===w[0].toUpperCase()&&w.length>1?r[0].toUpperCase()+r.slice(1):r):w}).replace(/\s{2,}/g," ").trim()}
 const VISIT_TYPE={"EW EMER.":"Emergency admission","EU OBSERVATION":"ED observation","OBSERVATION ADMIT":"Observation admission","URGENT":"Urgent admission","DIRECT OBSERVATION":"Direct observation","DIRECT EMER.":"Direct emergency admission",
  "SURGICAL SAME DAY ADMISSION":"Same-day surgery admission","ELECTIVE":"Elective admission","AMBULATORY OBSERVATION":"Ambulatory observation"};
 /* the chief complaint in a title, with the same abbreviations spelled out as in the opening account */
@@ -1183,19 +1183,33 @@ const fluidName=x=>{x=String(x||"").replace(/\s*-\s*\d[\d,.]*\s*ML\b/i,"").repla
  x=/^(LR|lactated ringer)/i.test(x)?"lactated Ringer's":/^(NS|normal saline|sodium chloride 0\.9)/i.test(x)?"normal saline":x.toLowerCase();return (x+(bolus?" bolus":"")).trim()};
 /* PY-239, RADAR's card: program words left in RADAR's own sentences are put in plain words; the meaning is not changed
    ("shock concern is false" -> "shock concern: no", "value null" -> "value not recorded", "agent1" -> "RADAR"). */
-function radarTidy(t){return t.replace(/\(recorded as '?_{2,}'?\)/g,"(not recorded)").replace(/'?_{2,}'?/g,"not recorded")
+function radarTidy(t){t=t.replace(/\bTesting for none identified\b/gi,"Testing for another cause (none identified)").replace(/\b[Cc]opd\b/g,"COPD").replace(/\b[Aa]rds\b/g,"ARDS").replace(/\bkdigo aki\b/gi,"KDIGO AKI").replace(/\bpao2\b/gi,"PaO₂").replace(/\bfio2\b/gi,"FiO₂").replace(/\bbilirubin total\b/g,"total bilirubin")
+  .replace(/\bworkup state\.pending workup\b/g,"pending workup").replace(/\b(?:patient|treatment) state\.treatment response(?: flag)?\b/g,"treatment response").replace(/\bpatient state\.labs\.imaging result\b/g,"imaging result").replace(/\bpatient state\.vitals trend\b/g,"vital-sign trend")
+  .replace(/\bsofa2 table1\b/gi,"SOFA-2, Table 1").replace(/\bstatus=(unavailable|pending)\b/g,"status: $1").replace(/\bvaluenot recorded\b/g,"value not recorded").replace(/\btier=(\w+)/g,"category: $1")
+  .replace(/RADAR's assessment step (?:tier:? ?(?:is )?)?/g,"RADAR's assessment: ").replace(/RADAR's level-of-care step ICU safety gate/g,"RADAR's level-of-care rule (ICU safety check)").replace(/\bICU\d active ed or prearrival vasopressor\b/gi,"vasopressor running in the ED or before arrival")
+  .replace(/ = (yes|no|indeterminate)\b/g,": $1").replace(/(?:&gt;|>)=\s?/g,"≥ ").replace(/(?:&lt;|<)=\s?/g,"≤ ").replace(/\b((?:3\d|4[0-2])(?:\.\d+)?) C\b(?! ?diff)/g,"$1 °C");
+ if(t.includes("; ")){const seen=new Set();t=t.split("; ").filter(p=>{const k=p.trim().toLowerCase();if(k.length<12)return true;if(seen.has(k))return false;seen.add(k);return true}).join("; ")}   // the same clause listed twice is shown once
+ return t.replace(/\(recorded as '?_{2,}'?\)/g,"(not recorded)").replace(/'?_{2,}'?/g,"not recorded")
  .replace(/\brecorded as null\b/gi,"not recorded").replace(/\b(?:is |= ?)?null\b/gi,m=>(/^is /i.test(m)?"is ":"")+"not recorded")
  .replace(/\bagent\s?[1-4]\b/gi,"RADAR")
  .replace(/(?:\s+(?:is |= ?)?|\s*=\s*)false\b(?! (?:positive|negative|alarm|lumen))/gi,": no").replace(/\s*=\s*true\b/gi,": yes").replace(/\s+(?:is |= ?)?true(?=\s*(?:[;,.)]|$| at | \(|For:|Against:))/gi,": yes")
- .replace(/ ,/g,",")}
+ .replace(/ ,/g,",").replace(/\bvaluenot recorded\b/g,"value not recorded")}
 const radarTidyHtml=h=>typeof CASE!=="undefined"&&CASE&&CASE.real?h.replace(/>([^<]+)</g,(m,t)=>">"+radarTidy(t)+"<"):h;
 function mergeVitals(vs){const K=["T","hr","rr","spo2","sbp","dbp"],has=(x,k)=>x[k]!=null&&x[k]!=="",out=[];
  for(const x of vs){const p=out[out.length-1];
   if(p&&x.t-p.t<=0.05+1e-9&&K.every(k=>!has(x,k)||!has(p,k)||Number(x[k])===Number(p[k]))){K.concat("map").forEach(k=>{if(!has(p,k)&&has(x,k))p[k]=x[k]});continue}
   out.push({...x})}
  return out}
+const SUPPLY=/blood[- ]glucose meter|blood sugar diagnostic|pen needle|insulin syringe|\blancets?\b|spacing device|oxygen-air delivery/i;
+const medCase=x=>String(x).replace(/\[[^\]]*\]|[A-Za-z]+/g,w=>w[0]==="["||/^(HCl|KCl|NaCl|mL|pH)$/.test(w)?w:(/[A-Z]{2}/.test(w)&&(w.match(/[a-z]/g)||[]).length>=2)||/^[a-z]{4,}[A-Z]$/.test(w)?w.toLowerCase():w);
+const homeList=v=>(v.homeMeds||[]).filter(x=>x!=null&&!/^(nan|none|null|\*?RN)$/i.test(String(x).trim())).map(x=>medCase(tidyCase(x)).replace(/,(?=\S)/g,", "));
+function rxName(x,dose){const raw=medCase(String(x||"").trim());if(!raw)return "";
+ let n=raw.split(/\s+(?=\d)|\s+in\s+|\s*\(/i)[0].toLowerCase();
+ n=n.replace(/-water inject.*$|-dextrs.*$|\s+bitartrate.*$|\s+monohyd.*$|\s+(?:hcl|na|iv|oral liquid)\b.*$/,"").replace(/tazob$/,"tazobactam").replace(/^azithromyc$/,"azithromycin").trim();
+ const d=raw.match(/(\d[\d.]*)\s*(mg|gram|gm|g|units?)\b/i),rt=/\bPO\b|\boral\b|\btabs?\b|\bcaps?\b/i.test(raw)?"PO":/\bIV\b|ivpb|pgbk|mini ?bag|\bbag\b|push/i.test(raw)?"IV":"";
+ return n+(dose&&d?" "+d[1]+" "+d[2].toLowerCase().replace(/^(gram|gm)$/,"g"):"")+(rt?" "+rt:"")}
 function realToCase(v,practice){const t0=String(v.title||"Patient").replace(/· _{2,}\s*$/,"· no chief complaint recorded"),tm=t0.match(/^(\d+-year-old \w+) · (.*)$/);
- return {id:v.id,real:true,practice,title:tm?tm[1]+" · "+titleCC(tm[2]):t0,titleRaw:t0,triage:v.triage||[],problems:tidyProblems(v.problems),comorb:tidyProblems(v.comorbid||[]),homeMeds:(v.homeMeds||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())).map(x=>tidyCase(x).replace(/,(?=\S)/g,", ")),
+ return {id:v.id,real:true,practice,title:tm?tm[1]+" · "+titleCC(tm[2]):t0,titleRaw:t0,triage:v.triage||[],problems:tidyProblems(v.problems),comorb:tidyProblems(v.comorbid||[]),homeMeds:homeList(v).filter(x=>!SUPPLY.test(x)),homeSupplies:homeList(v).filter(x=>SUPPLY.test(x)),
  baseline:v.baseline||"",weight:70,weightUnknown:true,abx:"as ordered",vitals:mergeVitals((v.vitals||[]).filter(x=>["T","hr","rr","spo2","sbp"].some(k=>x[k]!=null&&x[k]!==""))),rres:v.results||[],reports:v.reports||[],orderNotes:v.order_notes||[],prior:v.prior_visits||[],
  record:v.record||{},card:v.card||null,modelNote:""}}
 
@@ -1238,7 +1252,7 @@ const LABPICK={cbc:{wbc:/^(wbc|white blood)/,hgb:/^(hemoglobin|hgb)\b(?!.*corpus
 /* Layout (Nick N1, extended 2026-12-17): all results on one board. CBC and BMP fishbones side by side, blood gas on one line,
    every other panel on one line with short names; arrows from the record's own reference range; the full text, unit and
    range on hover. Items that do not fit a figure go to one "more" line per panel. Display only: no value is added or dropped. */
-const SHORT=[[/^(wbc|white blood)/,"WBC"],[/^hemoglobin\b(?!.*corpusc)|^hgb\b/,"Hgb"],[/^hematocrit/,"Hct"],[/^platelets?( count)?$/,"Plt"],[/^(mean corpuscular volume|mcv$)/,"MCV"],[/^(mean corpuscular hemoglobin concentr|mchc$)/,"MCHC"],[/^(mean corpuscular hemoglobin|mch$)/,"MCH"],[/^rdw sd$/,"RDW-SD"],[/^(red cell distribution width|rdw$)/,"RDW"],[/^red blood cells/,"RBC"],
+const SHORT=[[/^rsv\b/,"RSV"],[/^influenza a by pcr/,"Influenza A (PCR)"],[/^influenza b by pcr/,"Influenza B (PCR)"],[/^influenza a$/,"Influenza A"],[/^influenza b$/,"Influenza B"],[/^thc\b/,"THC"],[/^pcp\b/,"PCP"],[/^uibc\b/,"UIBC"],[/^tibc\b/,"TIBC"],[/^iron tibc ratio/,"Iron/TIBC ratio"],[/^abo rh/,"ABO/Rh"],[/^antibody screen/,"Antibody screen"],[/^blood type verification/,"Blood type verification"],[/^rbc$/,"RBC"],[/^rbc csf/,"RBC (CSF)"],[/^rbc ascites/,"RBC (ascites)"],[/^peep\b/,"PEEP"],[/^required o2/,"Required O₂"],[/^thyroid stimulating hormone/,"TSH"],[/^human chorionic gonadotropin/,"hCG"],[/^creatine kinase mb/,"CK-MB"],[/^(co hemoglobin|carboxyhemoglobin)/,"COHb"],[/^hstni delta/,"hs-TnI delta"],[/^hstni previous/,"hs-TnI previous"],[/^cto2 (venous|v)\b/,"ctO₂ (venous)"],[/^cto2 a\b/,"ctO₂ (arterial)"],[/^p50 v\b/,"p50 (venous)"],[/^p50 a\b/,"p50 (arterial)"],[/^chol ldld ratio/,"Chol/LDL ratio"],[/^cholesterol hdl/,"HDL"],[/^cholesterol direct ldl/,"LDL (direct)"],[/^cholesterol total/,"Total cholesterol"],[/^cholesterol non hdl/,"Non-HDL cholesterol"],[/^osmolal gap/,"Osmolal gap"],[/^ethanol ser plas/,"Ethanol"],[/^bilirubin (indirect|unconjugated)$/,"I bili"],[/^tacrolimus/,"Tacrolimus"],[/^hepatitis b surface antigen/,"HBsAg"],[/^hepatitis b surface antibody/,"HBsAb"],[/^hepatitis b virus core antibody/,"HBcAb"],[/^hepatitis c virus antibody/,"HCV Ab"],[/^(wbc|white blood)/,"WBC"],[/^hemoglobin\b(?!.*corpusc)|^hgb\b/,"Hgb"],[/^hematocrit/,"Hct"],[/^platelets?( count)?$/,"Plt"],[/^(mean corpuscular volume|mcv$)/,"MCV"],[/^(mean corpuscular hemoglobin concentr|mchc$)/,"MCHC"],[/^(mean corpuscular hemoglobin|mch$)/,"MCH"],[/^rdw sd$/,"RDW-SD"],[/^(red cell distribution width|rdw$)/,"RDW"],[/^red blood cells/,"RBC"],
  [/^(absolute neutrophil count|neutrophils? absolute)/,"ANC"],[/^neutrophils bands/,"Bands"],[/^neutrophils segmented/,"Segs"],[/^neutrophils?$/,"Neut %"],[/^(absolute lymphocyte count|lymphocytes? absolute)/,"Lymph abs"],[/^lymphocytes?$/,"Lymph %"],[/^(absolute monocyte count|monocytes? absolute)/,"Mono abs"],[/^monocytes?$/,"Mono %"],[/^(absolute eosinophil count|eosinophils? absolute)/,"Eos abs"],[/^eosinophils?$/,"Eos %"],[/^(absolute basophil count|basophils? absolute)/,"Baso abs"],[/^basophils?$/,"Baso %"],
  [/^immature granulocytes? absolute/,"IG abs"],[/^immature granulocytes?( autodiff wam)?$/,"IG %"],[/^nrbc absolute/,"nRBC abs"],[/^nrbc percent/,"nRBC %"],[/^wam diftyp/,"Diff type"],[/^metamyelocytes absolute/,"Metamyelo abs"],[/^myelocytes absolute/,"Myelo abs"],
  [/^estimated gfr mdrd/,"eGFR (MDRD)"],[/^(poc )?egfr for african american/,"eGFR (AA)"],[/^tricyclic antidepressant screen/,"TCA screen"],[/^heparin unfractionated anti xa/,"Anti-Xa (UFH)"],
@@ -1250,7 +1264,10 @@ const SHORT=[[/^(wbc|white blood)/,"WBC"],[/^hemoglobin\b(?!.*corpusc)|^hgb\b/,"
  [/troponin/,"Troponin"],[/probnp|bnp nt pro/,"NT-proBNP"],[/^specific gravity/,"SG"],[/^(leukocyte esterase|leukocytes$)/,"LE"],[/^urobilinogen/,"Urobilinogen"],[/^sars cov 2/,"SARS-CoV-2"],[/^(c reactive protein|crp$)/,"CRP"],[/^rbc morphology/,"RBC morphology"],[/^tsh\b/,"TSH"],[/^ldh\b/,"LDH"],[/^esr\b/,"ESR"],[/^ck\b(?! mb)/,"CK"],[/^ph\b/,"pH"],[/^free thyroxine/,"Free T4"],[/^hct est/,"Hct (est)"],[/^(poc )?hgb calc/,"Hgb (calc)"],[/^hcg\b/,"hCG"],[/^b?hcg /,"hCG"],[/^creatine kinase ck/,"CK"],[/^procalcitonin/,"Procalcitonin"]];
 const RLBL={cbc:"CBC",bmp:"BMP",vbg:"Blood gas",lactate:"Lactate",lft:"LFT",coag:"Coag",troponin:"Troponin",bnp:"BNP",ua:"UA",uds:"Tox",cultures:"Cultures",otherlab:"Other",cxr:"CXR",ecg:"ECG",pocus:"POCUS",aorta:"Aorta US",ctpa:"CTPA",srcimg:"Imaging"};
 const TXTK=new Set(["cultures","cxr","pocus","srcimg","ecg","aorta","ctpa"]);
-function labParse(items){return (items||[]).map(([s,a])=>{const i=String(s).indexOf(":"),name=i<0?String(s):String(s).slice(0,i).trim(),txt=i<0?"":String(s).slice(i+1).trim(),m=txt.match(/^[<>]?\s*-?\d+(\.\d+)?/);return {s,a:!!a,name,txt,key:name.toLowerCase().replace(/\s+/g," "),val:m?m[0].replace(/\s+/g,""):null}})}
+/* one-pass audit 2026-12-18: raw analyser readings stored under code names only (UTX1-7, STX1-6, HPE1-7 at BIDMC; the
+   interpreted screen results are listed beside them) and the differential method ("Diff type: AUTO") are not results */
+const LABHIDE=/^(utx|stx|hpe)\d+$|^wam diftyp/;
+function labParse(items){return (items||[]).filter(it=>!LABHIDE.test(String(it&&it[0]).split(":")[0].trim().toLowerCase())).map(([s,a])=>{const i=String(s).indexOf(":"),name=i<0?String(s):String(s).slice(0,i).trim(),txt=i<0?"":String(s).slice(i+1).trim(),m=txt.match(/^[<>]?\s*-?\d+(\.\d+)?/);return {s,a:!!a,name,txt,key:name.toLowerCase().replace(/\s+/g," "),val:m?m[0].replace(/\s+/g,""):null}})}
 function labShort(k,x){let n=x.key.replace(/^poc (?!ph|pa?co2|pa?o2|hco3|tco2|o2)/,"");if(k==="ua")n=n.replace(/ urine$/,"");const man=/ manual diff/.test(n);if(man)n=n.replace(/ manual diff.*$/,"");for(const [re,to] of SHORT)if(re.test(n))return to+(man?" (manual)":"");n=x.name.replace(/^poc /i,"").replace(/ urine$/i,k==="ua"?"":" urine");return n.charAt(0).toUpperCase()+n.slice(1)}
 function labVal(x){if(x.val==null)return x.txt.replace(/\s*\(ref[^)]*\)/,"").replace(/([a-z])_([a-z0-9])/g,"$1 $2");const r=x.txt.match(/\(ref\s*(-?[\d.]+)\s*[–-]\s*(-?[\d.]+)/),v=parseFloat(x.val.replace(/[<>]/g,""));
  const arr=r&&!/[<>]/.test(x.val)?(v<parseFloat(r[1])?"↓":v>parseFloat(r[2])?"↑":""):"";return x.val+arr}
@@ -1263,14 +1280,15 @@ const FIGMIN={cbc:2,bmp:4,vbg:2};
 const MOREORD=["RBC","MCV","MCH","MCHC","RDW","RDW-SD","Neut %","Segs","Bands","Lymph %","Mono %","Eos %","Baso %","IG %","nRBC %","ANC","Lymph abs","Mono abs","Eos abs","Baso abs","IG abs","nRBC abs","Diff type","AG","Ca","Ca corr","iCa","Mg","Phos","eGFR","eGFR (MDRD)","eGFR (AA)","BE","tCO₂","O₂ sat","Na","K","Cl","Glu","AST","ALT","ALP","T bili","D bili","Alb","T prot","Glob","PT","INR","PTT","D-dimer","Fibrinogen"];
 const moreSort=(k,xs)=>xs.map((x,i)=>{const j=MOREORD.indexOf(labShort(k,x).replace(/ \(manual\)$/,""));return [j<0?999:j,i,x]}).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(a=>a[2]);
 function labItem(k,x,lbl){const sh=x.name===""?"":labShort(k,x),v=labVal(x);return `<span class="${labAb(x)?"ab":""}" title="${esc(x.s)}">${sh===lbl||!sh?"":esc(sh)+" "}${esc(v)}</span>`}
+const imgLine=s=>{s=String(s).replace(/^EXAM(?:INATION)?:\s*/i,"").replace(/^\d+\s+—\s+/,"");return /^(INDICATION|HISTORY|CLINICAL (?:HISTORY|INFORMATION|INDICATION)|ADDENDUM)\s*:/i.test(s)?"Study name not in the record. "+s:s};
 function boardHtml(list,isNew){if(!list.length)return "";const BC=typeof CASE!=="undefined"?CASE:null;const tag=r=>`<span class="tt" title="sample ${r.sample!=null?hh(r.sample):"–"}">${isNew(r.at)?"NEW · ":""}${hh(r.at)}</span>`;
  const figs=[],rows=[],more=[];
- for(const r of list){let L=labDedupe(r.k,labParse(r.items));const P=LABPICK[r.k];
+ for(const r of list){let L=labDedupe(r.k,labParse(r.items));const P=LABPICK[r.k];if(!L.length)continue;
   if(r.k==="ua"){const sum=L.filter(x=>x.key==="urinalysis");if(sum.length&&L.length>sum.length)L=L.filter(x=>x.key!=="urinalysis");   // a summary of the items listed beside it
    else sum.forEach(x=>{x.name="";x.s="Urinalysis: "+x.txt})}
   const _=0,nw=isNew(r.at)?"new":"";
   if(r.none){rows.push(`<div class="brow none ${nw}"><span class="lk">${esc(RLBL[r.k]||TESTL[r.k]||r.k)}</span><span class="muted">${L.map(x=>esc(x.s)).join("; ")}</span>${tag(r)}</div>`);continue}
-  if(TXTK.has(r.k)){rows.push(`<div class="brow ${nw}"><span class="lk">${esc(RLBL[r.k]||r.k)}</span><span class="bt">${L.map(x=>`<span class="${x.a?"ab":""}">${esc(/^(source imaging or sampling|imaging \d+|12-lead ecg|blood cultures)$/.test(x.key)?fillBlanks(x.txt,BC):fillBlanks(x.s,BC)).replace(/\.\.(?!\.)/g,".")}</span>`).join("<br>")}</span>${tag(r)}</div>`);continue}
+  if(TXTK.has(r.k)){rows.push(`<div class="brow ${nw}"><span class="lk">${esc(RLBL[r.k]||r.k)}</span><span class="bt">${L.map(x=>`<span class="${x.a?"ab":""}">${esc(/^(source imaging or sampling|imaging \d+|12-lead ecg|blood cultures)$/.test(x.key)?imgLine(fillBlanks(x.txt,BC)):fillBlanks(x.s,BC)).replace(/\.\.(?!\.)/g,".")}</span>`).join("<br>")}</span>${tag(r)}</div>`);continue}
   const used=new Set(),pick={};
   if(P){Object.keys(P).forEach(k=>{const x=L.find(y=>!used.has(y)&&y.val!=null&&P[k].test(y.key));if(x)used.add(x);pick[k]=x})}
   if(P&&Object.values(pick).filter(Boolean).length>=FIGMIN[r.k]){const v=x=>x?`<span class="${labAb(x)?"ab":""}" title="${esc(x.s)}">${esc(x.val)}</span>`:`<span class="muted">–</span>`;
@@ -1338,7 +1356,7 @@ function fillBlanks(t,C){t=String(t??"");if(!/_{2,}/.test(t))return t;const hit=
  return t.replace(/\ban earlier date((?:,| and) an earlier date)+/g,"earlier dates").replace(/[ \t]{2,}/g," ").replace(/ ([.,;])/g,"$1")}
 const NQ=/^(?:please\s+)?(?:evaluate|eval|assess|r\/o|ro|rule out|concern for|question|query|look for|check for|exclude|any|is there|interval change|compare)\b/i,
  NQIN=/(?:[,;:]|\s-|\s)\s*(?:please\s+)?(?:evaluate|eval|assess|r\/o|rule out|concern for|question of|to (?:assess|evaluate|rule out|r\/o|look for|exclude)|look for|check for|exclude)\b.*$/i;
-function cleanIndication(x){x=x.replace(/\s+/g," ").replace(/^(history|clinical history|indication)\s*:\s*/i,"").trim();
+function cleanIndication(x){x=x.replace(/\s+/g," ").replace(/\*{2,}\s*WARNING[\s\S]*$/i,"").replace(/^\s*NO_?PO contrast;?\s*/i,"").replace(/^(history|clinical history|indication)\s*:\s*/i,"").trim();
  const aged=/^(?:_{2,}|\d+)/.test(x);
  x=x.replace(/^(?:_{2,}|\d+)\s*(?:-?\s*(?:year|yr)s?[\s-]*old|yo|y\/o|y\.o\.)?\s*/i,"").replace(/^(?:year|yr)s?[\s-]*old\s*/i,"");
  x=x.replace(aged?/^(?:male|female|man|woman|gentleman|lady|patient|pt|m|f)\b\.?\s*/i:/^(?:male|female|man|woman|gentleman|lady|patient)\b\s*/i,"");
@@ -1349,8 +1367,9 @@ function cleanIndication(x){x=x.replace(/\s+/g," ").replace(/^(history|clinical 
 function imagingNotes(C){return [...(C.reports||[]),...(C.orderNotes||[])].filter(r=>r.kind!=="ecg").map(r=>{const t=String(r.text||""),m=t.match(/INDICATION:\s*([\s\S]*?)(?:\n\s*\n|TECHNIQUE:|COMPARISON:|FINDINGS:|IMPRESSION:|$)/i);if(!m)return null;
   const x=fillBlanks(cleanIndication(m[1].split("//")[0]),C).trim();if(!/[a-z]{3}/i.test(x))return null;
   const ex=(t.match(/EXAMINATION:\s*([^\n]+)/i)||t.match(/^\s*([A-Z][A-Z0-9 ,/()-]{5,}):/m)||[])[1];
-  return {t:r.t_order!=null?r.t_order:r.t,text:x.charAt(0).toUpperCase()+x.slice(1),study:ex&&!SECTION.test(ex.trim())?ex.replace(/\s+/g," ").trim():null}}).filter(Boolean).sort((a,b)=>a.t-b.t)}
+  return {t:r.t_order!=null?r.t_order:r.t,text:x.charAt(0).toUpperCase()+x.slice(1),study:ex&&!SECTION.test(ex.trim())&&!/^\d+$/.test(ex.trim())?ex.replace(/\s+/g," ").trim().replace(/WANDW\/O CANDRECONS/,"W AND W/O CONTRAST AND RECONS"):null}}).filter(Boolean).sort((a,b)=>a.t-b.t)}
 const SECTION=/^(INDICATION|HISTORY|CLINICAL (HISTORY|INFORMATION|INDICATION)|TECHNIQUE|COMPARISONS?|FINDINGS|IMPRESSION|NOTIFICATION|RECOMMENDATIONS?|CONCLUSION|DOSE|WET READ)$/i;
+const pvCC=x=>{x=String(x).trim();x=/^[A-Z]{2,4}$/.test(x)&&!new RegExp("^(?:"+ACR.source+")$","i").test(x)?x.charAt(0)+x.slice(1).toLowerCase():tidyCase(x);return x.replace(/,(?=\S)/g,", ").replace(/\bproblem psych\b/i,"psychiatric problem")};
 function storyHtml(C){const m=String(C.titleRaw||C.title||"").match(/^(\d+)-year-old (woman|man) · (.*)$/);if(!m)return "";
  const [,age,sex,cc]=m,he=sex==="woman"?"she":"he",his=sex==="woman"?"her":"his",Cap=w=>w[0].toUpperCase()+w.slice(1),tr=C.triage||[];
  const arr=/walk-in/i.test(tr[0]||"")?"walked in to":/ambulance/i.test(tr[0]||"")?"arrived by ambulance at":"came to",esi=((tr[0]||"").match(/ESI (\d)/)||[])[1];
@@ -1372,11 +1391,11 @@ function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp
  const notes=imagingNotes(C).filter(n=>n.t>0&&n.t<=now+1e-9);
  if(notes.length)h+=`<h3>Symptoms noted by the ED team</h3><ul>${notes.map(n=>`<li class="${isNew(n.t)?"new":""}">${esc(n.text)} <span class="small muted">(written on the imaging order${n.study?", "+esc(n.study):""}, done at ${hh(n.t)})</span></li>`).join("")}</ul>`;
  if(!story)h+=`<h3>Triage</h3><ul>${C.triage.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
- const pv=(C.prior||[]).filter(p=>p.type||p.complaint||(p.diagnoses||[]).length||p.diagnosis||p.disposition).map(p=>`${p.days_before!=null?(Math.round(p.days_before)<1?"Less than 1 day before":Math.round(p.days_before)+(Math.round(p.days_before)===1?" day before":" days before")):"Earlier"}${p.type?" · "+esc(VISIT_TYPE[String(p.type).trim()]||tidyCase(p.type)):""}${p.complaint?" · "+esc(tidyCase(p.complaint)):""}${(p.diagnoses||[]).length?" · "+esc(p.diagnoses.map(x=>icdWords(tidyCase(x))).join("; ")):""}${p.diagnosis?" · "+esc(icdWords(tidyCase(p.diagnosis))):""}${p.disposition?" · "+esc(tidyCase(p.disposition)):""}`);
+ const pv=(C.prior||[]).filter(p=>p.type||p.complaint||(p.diagnoses||[]).length||p.diagnosis||p.disposition).map(p=>`${p.days_before!=null?(Math.round(p.days_before)<1?"Less than 1 day before":Math.round(p.days_before)+(Math.round(p.days_before)===1?" day before":" days before")):"Earlier"}${p.type?" · "+esc(VISIT_TYPE[String(p.type).trim()]||tidyCase(p.type)):""}${p.complaint?" · "+esc(pvCC(p.complaint)):""}${(p.diagnoses||[]).length?" · "+esc(p.diagnoses.map(x=>icdWords(tidyCase(x))).join("; ")):""}${p.diagnosis?" · "+esc(icdWords(tidyCase(p.diagnosis))):""}${p.disposition?" · "+esc(tidyCase(p.disposition)):""}`);
  h+=`<h3>Background</h3><div class="kv"><div class="k">History</div><div>${C.problems.length?(C.problems.length>14?C.problems.slice(0,12).map(esc).join(" · ")+`<details class="pvd"><summary>${C.problems.length-12} more</summary>${C.problems.slice(12).map(esc).join(" · ")}</details>`:C.problems.map(esc).join(" · ")):`<span class="muted">no problem list in the record</span>`}</div>${(C.comorb||[]).length?`
 <div class="k" title="Charlson and Elixhauser categories derived from earlier diagnosis codes">Disease groups</div><div>${C.comorb.map(esc).join(" · ")}</div>`:""}
-<div class="k">Home meds</div><div>${C.homeMeds.length?C.homeMeds.map(esc).join(" · "):`<span class="muted">none recorded</span>`}</div>
-<div class="k">Earlier labs</div><div>${C.baseline?esc(C.baseline.replace(/\bBnp\b/g,"BNP").replace(/\bCrp\b/g,"CRP").replace(/\bHba1c\b/gi,"HbA1c").replace(/\bNtprobnp\b/gi,"NT-proBNP").replace(/\bTsh\b/g,"TSH")):`<span class="muted">none recorded</span>`}</div>
+<div class="k">Home meds</div><div>${C.homeMeds.length?C.homeMeds.map(esc).join(" · "):`<span class="muted">none recorded</span>`}${(C.homeSupplies||[]).length?` <span class="muted">· supplies: ${C.homeSupplies.map(esc).join(" · ")}</span>`:""}</div>
+<div class="k">Earlier labs</div><div>${C.baseline?esc(C.baseline.replace(/\bBnp (\S+) mg\/dL/g,"Triglycerides $1 mg/dL").replace(/\bBnp\b/g,"BNP").replace(/\bCrp\b/g,"CRP").replace(/\bHba1c\b/gi,"HbA1c").replace(/\bNtprobnp\b/gi,"NT-proBNP").replace(/\bTsh\b/g,"TSH")):`<span class="muted">none recorded</span>`}</div>
 <div class="k">Earlier visits</div><div>${pv.length?`<details class="pvd"><summary>${pv.length} visit${pv.length>1?"s":""}</summary><ul class="small">${pv.map(x=>`<li>${x}</li>`).join("")}</ul></details>`:`<span class="muted">none</span>`}</div></div>`;
  /* vital signs as a flowsheet: one row per sign, one column per time. Red = outside the usual criteria: SIRS (T > 38.0 or
     < 36.0 °C, HR > 90, RR > 20; Bone 1992), qSOFA systolic BP ≤ 100 (Singer 2016), MAP < 65 (Sepsis-3 shock), SpO2 < 90%. */
@@ -1404,9 +1423,9 @@ function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp
  const reps=C.reports.filter(r=>r.t<=now+1e-9);
  if(reps.length)h+=fold("reports","Imaging and ECG reports in the original record",reps.length,reps.map(repHtml).join(""),1);
  if(isDone("own",id,tp)){const R=C.record||{},L=[];
-  (R.abx||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`Antibiotic given: ${drugName(x.med)||"recorded"}`]));
+  (R.abx||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`Antibiotic given: ${rxName(x.med,true)||"recorded"}`]));
   (R.fluids||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`IV fluid: ${x.ml!=null?x.ml+" mL":"volume not recorded"}${x.product?" "+fluidName(x.product):""}`]));
-  (R.vaso||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`Vasopressor started: ${drugName(x.agent)||"recorded"}`]));
+  (R.vaso||[]).filter(x=>x.t<=now+1e-9).forEach(x=>L.push([x.t,`Vasopressor started: ${rxName(x.agent,false)||"recorded"}`]));
   Object.entries(R.first_test||{}).filter(([,t])=>t<=now+1e-9).forEach(([k,t])=>L.push([t,`Test sample taken: ${TESTL[k]||k}`]));
   L.sort((a,b)=>a[0]-b[0]);
   h+=fold("team",`What the actual ED team did by ${TP[tp]}`,L.length,L.length?`<ul class="small">${L.map(([t,x])=>`<li>${hh(t)} · ${esc(x)}</li>`).join("")}</ul>`:`<p class="small muted">Nothing recorded by ${TP[tp]}.</p>`,1)}

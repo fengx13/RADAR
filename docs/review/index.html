@@ -80,7 +80,11 @@ a.btnlink{display:inline-block;font-weight:600;border-radius:9px;padding:9px 18p
 .vt{border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}.vt th,.vt td{padding:2px 8px 2px 0;text-align:left}.vt th{color:var(--muted,#777);font-weight:500}.vt tr.new td{background:var(--newtint)}
 details.pn{margin:4px 0;padding:2px 6px;border-radius:6px}details.pn.new{background:var(--newtint)}details.pn summary{cursor:pointer;font-size:13px}
 .hint{font-weight:400;margin-top:2px;line-height:1.35}.lowmap{color:var(--o-red)}
-.pv{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12.5px;padding:3px 0 4px 14px}.pv .ab{color:#8a1538;font-weight:600}
+.pv{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12.5px;padding:3px 0 4px 14px}
+.labfig{padding:4px 0 6px 14px}.labfig .ab{color:#8a1538;font-weight:700}.labcap{font-size:11.5px;color:var(--muted,#6b6b70)}.labmore{font-size:12px;color:var(--muted,#6b6b70);margin-top:4px;line-height:1.5}
+.fbone{display:inline-flex;align-items:center;font-size:14px;font-variant-numeric:tabular-nums;margin:2px 0}.fbone .c{padding:1px 9px;text-align:center}.fbone .mid{display:grid;border-left:1.5px solid currentColor;border-right:1.5px solid currentColor}.fbone .mid .c:first-child{border-bottom:1.5px solid currentColor}
+.bmpf{display:inline-grid;grid-template-columns:auto auto auto auto;font-size:14px;font-variant-numeric:tabular-nums;margin:2px 0}.bmpf div{padding:1px 9px;text-align:center}.bmpf .t{border-bottom:1.5px solid currentColor}.bmpf .r{border-right:1.5px solid currentColor}.bmpf .g{grid-row:1/3;grid-column:4;display:flex;align-items:center}
+.gasl{font-size:14px;font-variant-numeric:tabular-nums;margin:2px 0}.pv .ab{color:#8a1538;font-weight:600}
 .toolbar{display:flex;gap:6px}.toolbar button{padding:5px 12px;font-size:13.5px}
 tr.grp td{border-top:2px solid var(--line);padding-top:12px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--maroon);font-weight:700}
 .autonote{color:var(--o-blue);font-weight:600;margin-top:2px}
@@ -1057,7 +1061,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-10T01:22:45Z";
+const BUILD="real-2 2026-12-18T01:48:59Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1150,6 +1154,23 @@ function simulateReal(dec,c){const orders={},XV={};let bolus=null,extra=[],vasoS
 
 /* ----- the chart for a real visit ----- */
 const hh=t=>t===0?"0.0 h":Number(t).toFixed(1)+" h";
+/* N1 (Nick, 2026-12-14): common clinical layouts. CBC and BMP as the usual "fishbone" diagrams, blood gases as one line
+   pH / pCO2 / pO2 / HCO3. Display only: the same values, abnormal ones still marked; items that do not fit are listed below. */
+const LABPICK={cbc:{wbc:/^(wbc|white blood)/,hgb:/^(hemoglobin|hgb)\b(?!.*corpusc)/,hct:/^(hematocrit|hct)\b/,plt:/^platelet/},
+ bmp:{na:/^sodium/,k:/^potassium/,cl:/^chloride/,hco3:/^(bicarbonate|co2|total co2)\b/,bun:/^(blood urea nitrogen|bun|urea nitrogen)\b/,cr:/^creatinine\b(?!.*(clearance|urine|ratio))/,glu:/^glucose\b/},
+ vbg:{ph:/^(poc )?ph( [av])?$/,pco2:/^(poc )?pa?co2( [av])?$/,po2:/^(poc )?pa?o2( [av])?$/,hco3:/^(poc )?hco3( [av])?$|^bicarbonate/}};
+function labParse(items){return (items||[]).map(([s,a])=>{const i=String(s).indexOf(":"),name=i<0?String(s):String(s).slice(0,i).trim(),txt=i<0?"":String(s).slice(i+1).trim(),m=txt.match(/^[<>]?\s*-?\d+(\.\d+)?/);return {s,a:!!a,name,key:name.toLowerCase().replace(/\s+/g," "),val:m?m[0].replace(/\s+/g,""):null}})}
+function labHtml(r){const L=labParse(r.items),P=LABPICK[r.k];const plain=xs=>`<div class="pv">${xs.map(x=>`<span class="${x.a?"ab":""}">${esc(x.s)}</span>`).join("")}</div>`;
+ if(!P||r.none)return plain(L);
+ const used=new Set(),get=k=>{const x=L.find(y=>!used.has(y)&&y.val!=null&&P[k].test(y.key));if(x)used.add(x);return x};const pick={};Object.keys(P).forEach(k=>pick[k]=get(k));
+ if(!Object.values(pick).some(Boolean))return plain(L);
+ const v=x=>x?`<span class="${x.a?"ab":""}" title="${esc(x.s)}">${esc(x.val)}</span>`:`<span class="muted">–</span>`;
+ const rest=L.filter(x=>!used.has(x)),more=rest.length?`<div class="labmore">Other: ${rest.map(x=>`<span class="${x.a?"ab":""}">${esc(x.s)}</span>`).join(" · ")}</div>`:"";
+ let fig="";
+ if(r.k==="cbc")fig=`<div class="labcap">WBC | Hgb / Hct | Plt</div><div class="fbone"><div class="c">${v(pick.wbc)}</div><div class="mid"><div class="c">${v(pick.hgb)}</div><div class="c">${v(pick.hct)}</div></div><div class="c">${v(pick.plt)}</div></div>`;
+ else if(r.k==="bmp")fig=`<div class="labcap">Na | Cl | BUN · K | HCO₃ | Cr · glucose</div><div class="bmpf"><div class="t r">${v(pick.na)}</div><div class="t r">${v(pick.cl)}</div><div class="t r">${v(pick.bun)}</div><div class="g">${v(pick.glu)}</div><div class="r">${v(pick.k)}</div><div class="r">${v(pick.hco3)}</div><div class="r">${v(pick.cr)}</div></div>`;
+ else{const art=L.some(x=>/( a$|^pao2)/.test(x.key));fig=`<div class="gasl">${v(pick.ph)} / ${v(pick.pco2)} / ${v(pick.po2)} / ${v(pick.hco3)} <span class="labcap">${art?"arterial":"venous"} · pH / pCO₂ / pO₂ / HCO₃</span></div>`}
+ return `<div class="labfig">${fig}${more}</div>`}
 function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp>0&&t>prev&&t<=now+1e-9,C=CASE,id=C.id;
  const fold=(key,label,n,body,peek)=>`<details class="gl rec" ${peek?`data-peek="${key}"`:""}><summary>${label}${n!=null?` (${n})`:""}</summary>${body}</details>`;
  let h=`<h2>${esc(C.title)}</h2><p class="small muted adapted">${C.practice?"<b>Practice patient (not scored).</b> ":""}A real emergency department visit from a de-identified research record. Everything shown is from the record at the time it was recorded; nothing is simulated.</p>`;
@@ -1164,7 +1185,7 @@ function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp
  if(sim.fluidVol(now)>0)h+=`<p class="small muted">IV fluid you ordered, given so far: ${sim.fluidVol(now)} mL. Vital signs above are the recorded ones; they do not respond to your orders.</p>`;
  const mine=sim.results.filter(r=>r.at<=now+1e-9).sort((a,b)=>a.at-b.at);
  h+=`<h3>Your results</h3>`+(mine.length?mine.map(r=>{const n=isNew(r.at),ab=r.items.filter(i=>i[1]).length;
-  return `<details class="pn ${n?"new":""} ${r.none?"none":""}" open><summary><span class="tag">${n?"NEW · ":""}${hh(r.at)}</span><b>${esc(r.name)}</b>${r.sample!=null?` <span class="small muted">sample ${hh(r.sample)}</span>`:""}${r.items.length>2?` <span class="small muted">${r.items.length} results${ab?" · "+ab+" abnormal":""}</span>`:""}</summary><div class="pv">${r.items.map(([s,a])=>`<span class="${a?"ab":""}">${esc(s)}</span>`).join("")}</div></details>`}).join(""):`<p class="muted small">${tp===0?"Results appear here once the tests you order return.":"No results yet."}</p>`);
+  return `<details class="pn ${n?"new":""} ${r.none?"none":""}" open><summary><span class="tag">${n?"NEW · ":""}${hh(r.at)}</span><b>${esc(r.name)}</b>${r.sample!=null?` <span class="small muted">sample ${hh(r.sample)}</span>`:""}${r.items.length>2?` <span class="small muted">${r.items.length} results${ab?" · "+ab+" abnormal":""}</span>`:""}</summary>${labHtml(r)}</details>`}).join(""):`<p class="muted small">${tp===0?"Results appear here once the tests you order return.":"No results yet."}</p>`);
  const wait=[...new Set(Object.keys(sim.orders).filter(k=>!sim.results.some(r=>r.k===k&&r.at<=now+1e-9)))];
  if(wait.length)h+=`<p class="small muted">Waiting for: ${wait.map(k=>esc(TESTL[k])).join("; ")}</p>`;
  const evs=sim.events.filter(e=>e.at<=now+1e-9).sort((a,b)=>a.at-b.at),pend=sim.events.filter(e=>e.at>now+1e-9).sort((a,b)=>a.at-b.at);
@@ -1173,7 +1194,7 @@ function chartHtmlReal(sim){const now=TPH[tp],prev=tp>0?TPH[tp-1]:-1,isNew=t=>tp
  // the original record: results the reviewer did not order, full reports, and (after saving) what the real team did
  const ord=new Set(Object.keys(sim.orders)),other=C.rres.filter(r=>!ord.has(r.k)&&(r.avail!=null?r.avail:r.sample+(TURN[r.k]??1))<=now+1e-9);
  h+=`<h3 class="rech">From the original record</h3><p class="small muted">Folded on purpose: open only if you want to see it. Opening is recorded.</p>`;
- h+=fold("other",`Other results in the original record (you did not order them)`,other.length,other.length?other.map(r=>`<details class="pn"><summary><span class="tag">${hh(r.avail!=null?r.avail:r.sample)}</span><b>${esc(TESTL[r.k]||r.k)}</b> <span class="small muted">sample ${hh(r.sample)}</span></summary><div class="pv">${(r.items||[]).map(([s,a])=>`<span class="${a?"ab":""}">${esc(s)}</span>`).join("")}</div></details>`).join(""):`<p class="small muted">None by ${TP[tp]}.</p>`,1);
+ h+=fold("other",`Other results in the original record (you did not order them)`,other.length,other.length?other.map(r=>`<details class="pn"><summary><span class="tag">${hh(r.avail!=null?r.avail:r.sample)}</span><b>${esc(TESTL[r.k]||r.k)}</b> <span class="small muted">sample ${hh(r.sample)}</span></summary>${labHtml(r)}</details>`).join(""):`<p class="small muted">None by ${TP[tp]}.</p>`,1);
  const reps=C.reports.filter(r=>r.t<=now+1e-9);
  if(reps.length)h+=fold("reports","Full imaging and ECG reports in the original record",reps.length,reps.map(r=>`<div class="small" style="margin:6px 0"><b>${hh(r.t)} · ${r.kind==="ecg"?"ECG machine read":"Imaging report"}</b><div style="white-space:pre-wrap">${esc(r.text)}</div></div>`).join(""),1);
  if(isDone("own",id,tp)){const R=C.record||{},L=[];

@@ -1093,7 +1093,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-18T04:28:56Z";
+const BUILD="real-2 2026-12-18T04:32:23Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1165,7 +1165,8 @@ const COMORB={MI:"Myocardial infarction",CHF:"Heart failure",PVD:"Peripheral vas
 function tidyProblems(xs){xs=(xs||[]).filter(x=>x!=null&&!/^(nan|none|null)$/i.test(String(x).trim())&&!/^Activity,|place of occurrence/i.test(String(x)));
  const has=k=>xs.includes(k);   // the same disease under two category systems is listed once, by the more specific name
  xs=xs.filter(x=>!(x==="Liver"&&(has("Liver1")||has("Liver2")))&&!(x==="Cancer1"&&(has("Tumor1")||has("Tumor2")||has("Cancer2")))&&!(x==="Tumor1"&&(has("Tumor2")||has("Cancer2")))&&!(x==="HTN1"&&has("HTN2"))&&!(x==="DM1"&&has("DM2"))&&!(x==="Liver1"&&has("Liver2")));
- return [...new Set(xs.map(x=>COMORB[x]||tidyCase(x)))]}
+ const icd=x=>x.replace(/\bunsp\b\.?/gi,"unspecified").replace(/\bw\/o\b/gi,"without").replace(/\bw\/(?=\s|\w)/gi,"with ").replace(/\both\b\.?(?= )/gi,"other").replace(/\bd\/t\b/gi,"due to").replace(/\s{2,}/g," ");
+ return [...new Set(xs.map(x=>COMORB[x]||icd(tidyCase(x))))]}
 const VISIT_TYPE={"EW EMER.":"Emergency admission","EU OBSERVATION":"ED observation","OBSERVATION ADMIT":"Observation admission","URGENT":"Urgent admission","DIRECT OBSERVATION":"Direct observation","DIRECT EMER.":"Direct emergency admission",
  "SURGICAL SAME DAY ADMISSION":"Same-day surgery admission","ELECTIVE":"Elective admission","AMBULATORY OBSERVATION":"Ambulatory observation"};
 /* the chief complaint in a title, with the same abbreviations spelled out as in the opening account */
@@ -1287,7 +1288,8 @@ function newSince(sim,id,i){const now=TPH[i],prev=TPH[i-1],in_=t=>t!=null&&t>pre
 const CC_FIX=[[/\bs\s*\/\s*p\s+arrest\b/,"after a cardiac arrest"],[/\bs\s*\/\s*p\s+fall\b/,"after a fall"],[/\bs\s*\/\s*p\b/,"after"],[/\bn\s*\/\s*v\s*\/\s*d\b/,"nausea; vomiting; diarrhea"],[/\bn\s*\/\s*v\b/,"nausea; vomiting"],
  [/\bbrbpr\b/,"bright red blood from the rectum"],[/\babd\b/,"abdominal"],[/\bsob\b/,"shortness of breath"],[/\bili\b/,"an influenza-like illness"],[/\bl dvt\b/,"a left-leg deep vein thrombosis"],[/\bdvt\b/,"a deep vein thrombosis"],
  [/^pe$/,"a pulmonary embolism"],[/\bhypoxic on ra\b/,"low oxygen on room air"],[/\bpsych eval\b/,"for a psychiatric evaluation"],[/\bekg\b/,"ECG"],[/\bpost-op problem\b/,"a problem after surgery"],[/^transfer$/,"as a transfer from another hospital"],
- [/\bhidrandenitis\b/,"hidradenitis"],[/^r\b/,"right"],[/^l\b/,"left"],[/\bmotorcycle crash\b/,"after a motorcycle crash"],[/^pregnant$/,"pregnancy"]];
+ [/\bhidrandenitis\b/,"hidradenitis"],[/^r\b/,"right"],[/^l\b/,"left"],[/\bmotorcycle crash\b/,"after a motorcycle crash"],[/^pregnant$/,"pregnancy"],
+ [/^breathing problem$/,"a breathing problem"],[/^blood sugar problem$/,"a blood sugar problem"],[/^medical problem$/,"a medical problem"],[/^seizure$/,"a seizure"],[/^abnormal ecg$/i,"an abnormal ECG"],[/^influenza like illness$/,"an influenza-like illness"],[/^cardiac arrest$/,"a cardiac arrest"]];
 function ccPhrase(cc){cc=String(cc||"").toLowerCase().trim();if(!cc||/^_+$/.test(cc)||cc.startsWith("no chief complaint"))return null;
  for(const [re,to] of CC_FIX.slice(0,5))cc=cc.replace(re,to);
  const parts=cc.split(/\s*[,;\/]\s*/).filter(Boolean).map(x=>{for(const [re,to] of CC_FIX.slice(5))x=x.replace(re,to);return x.trim()}).filter(x=>x&&!/^_+$/.test(x));

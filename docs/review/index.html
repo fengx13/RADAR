@@ -1092,7 +1092,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-18T03:21:17Z";
+const BUILD="real-2 2026-12-18T04:09:43Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1192,7 +1192,7 @@ const hh=t=>t===0?"0.0 h":Number(t).toFixed(1)+" h";
    pH / pCO2 / pO2 / HCO3. Display only: the same values, abnormal ones still marked; items that do not fit are listed below. */
 const LABPICK={cbc:{wbc:/^(wbc|white blood)/,hgb:/^(hemoglobin|hgb)\b(?!.*corpusc)/,hct:/^(hematocrit|hct)\b/,plt:/^platelet/},
  bmp:{na:/^sodium/,k:/^potassium/,cl:/^chloride/,hco3:/^(bicarbonate|co2|total co2)\b/,bun:/^(blood urea nitrogen|bun|urea nitrogen)\b/,cr:/^creatinine\b(?!.*(clearance|urine|ratio))/,glu:/^glucose\b/},
- vbg:{ph:/^(poc )?ph( [av])?$/,pco2:/^(poc )?pa?co2( [av])?$/,po2:/^(poc )?pa?o2( [av])?$/,hco3:/^(poc )?hco3( [av])?$|^bicarbonate/}};
+ vbg:{ph:/^(poc )?ph( [av])?$/,pco2:/^(poc )?pa?co2( [av])?$/,po2:/^(poc )?pa?o2( [av])?$/,hco3:/^(poc )?hco3( [av])?$|^bicarbonate|^calculated bicarbonate/}};
 /* Layout (Nick N1, extended 2026-12-17): all results on one board. CBC and BMP fishbones side by side, blood gas on one line,
    every other panel on one line with short names; arrows from the record's own reference range; the full text, unit and
    range on hover. Items that do not fit a figure go to one "more" line per panel. Display only: no value is added or dropped. */
@@ -1200,7 +1200,7 @@ const SHORT=[[/^(wbc|white blood)/,"WBC"],[/^hemoglobin\b(?!.*corpusc)|^hgb\b/,"
  [/^(absolute neutrophil count|neutrophils? absolute)/,"ANC"],[/^neutrophils bands/,"Bands"],[/^neutrophils segmented/,"Segs"],[/^neutrophils?$/,"Neut %"],[/^(absolute lymphocyte count|lymphocytes? absolute)/,"Lymph abs"],[/^lymphocytes?$/,"Lymph %"],[/^(absolute monocyte count|monocytes? absolute)/,"Mono abs"],[/^monocytes?$/,"Mono %"],[/^(absolute eosinophil count|eosinophils? absolute)/,"Eos abs"],[/^eosinophils?$/,"Eos %"],[/^(absolute basophil count|basophils? absolute)/,"Baso abs"],[/^basophils?$/,"Baso %"],
  [/^immature granulocytes? absolute/,"IG abs"],[/^immature granulocytes?( autodiff wam)?$/,"IG %"],[/^nrbc absolute/,"nRBC abs"],[/^nrbc percent/,"nRBC %"],[/^wam diftyp/,"Diff type"],[/^metamyelocytes absolute/,"Metamyelo abs"],[/^myelocytes absolute/,"Myelo abs"],
  [/^estimated gfr mdrd/,"eGFR (MDRD)"],[/^(poc )?egfr for african american/,"eGFR (AA)"],[/^tricyclic antidepressant screen/,"TCA screen"],[/^heparin unfractionated anti xa/,"Anti-Xa (UFH)"],
- [/^sodium(?! creat)/,"Na"],[/^potassium(?! creat)/,"K"],[/^chloride/,"Cl"],[/^(bicarbonate|co2$|calculated total co2|calculated bicarbonate)/,"HCO₃"],[/^(blood urea nitrogen|bun)\b/,"BUN"],[/^creatinine$/,"Cr"],[/^glucose$/,"Glu"],[/^anion gap/,"AG"],[/^corrected calcium/,"Ca corr"],[/^(calcium ionized|free calcium)/,"iCa"],[/^calcium/,"Ca"],[/^magnesium/,"Mg"],[/^(phosphate|phosphorus)/,"Phos"],[/^(poc )?egfr refit/,"eGFR"],
+ [/^calculated total co2/,"tCO₂"],[/^sodium(?! creat)/,"Na"],[/^potassium(?! creat)/,"K"],[/^chloride/,"Cl"],[/^(bicarbonate|co2$|calculated total co2|calculated bicarbonate)/,"HCO₃"],[/^(blood urea nitrogen|bun)\b/,"BUN"],[/^creatinine$/,"Cr"],[/^glucose( whole bl(oo)?d)?$/,"Glu"],[/^anion gap/,"AG"],[/^corrected calcium/,"Ca corr"],[/^(calcium ionized|free calcium)/,"iCa"],[/^calcium/,"Ca"],[/^magnesium/,"Mg"],[/^(phosphate|phosphorus)/,"Phos"],[/^(poc )?egfr refit/,"eGFR"],
  [/^(asparate aminotransferase|ast\b)/,"AST"],[/^(alanine aminotransferase|alt\b)/,"ALT"],[/^alkaline phosphatase/,"ALP"],[/^(total bilirubin|bilirubin total)/,"T bili"],[/^(bilirubin direct|bilirubin conjugated)/,"D bili"],[/^albumin/,"Alb"],[/^protein total$/,"T prot"],[/^globulin/,"Glob"],
  [/^(prothrombin time|pt)$/,"PT"],[/^inr/,"INR"],[/^(part thromboplastin time|ptt)$/,"PTT"],[/^d dimer/,"D-dimer"],
  [/^lactate \(repeat\)/,"Lactate (repeat)"],[/^lactate dehydrogenase/,"LDH"],[/^lactate$/,"Lactate"],
@@ -1217,10 +1217,13 @@ const labAb=x=>x.a||/[↑↓]/.test(labVal(x));
 /* the same test listed twice with the same value (two names for one result) is shown once */
 function labDedupe(k,L){const seen=new Map(),out=[];for(const x of L){const key=labShort(k,x)+"|"+x.txt,y=seen.get(key);if(y){y.a=y.a||x.a;continue}seen.set(key,x);out.push(x)}return out}
 const FIGMIN={cbc:2,bmp:4,vbg:2};
-function labItem(k,x,lbl){const sh=labShort(k,x),v=labVal(x);return `<span class="${labAb(x)?"ab":""}" title="${esc(x.s)}">${sh===lbl?"":esc(sh)+" "}${esc(v)}</span>`}
+function labItem(k,x,lbl){const sh=x.name===""?"":labShort(k,x),v=labVal(x);return `<span class="${labAb(x)?"ab":""}" title="${esc(x.s)}">${sh===lbl||!sh?"":esc(sh)+" "}${esc(v)}</span>`}
 function boardHtml(list,isNew){if(!list.length)return "";const BC=typeof CASE!=="undefined"?CASE:null;const tag=r=>`<span class="tt" title="sample ${r.sample!=null?hh(r.sample):"–"}">${isNew(r.at)?"NEW · ":""}${hh(r.at)}</span>`;
  const figs=[],rows=[],more=[];
- for(const r of list){const L=labDedupe(r.k,labParse(r.items)),P=LABPICK[r.k],nw=isNew(r.at)?"new":"";
+ for(const r of list){let L=labDedupe(r.k,labParse(r.items));const P=LABPICK[r.k];
+  if(r.k==="ua"){const sum=L.filter(x=>x.key==="urinalysis");if(sum.length&&L.length>sum.length)L=L.filter(x=>x.key!=="urinalysis");   // a summary of the items listed beside it
+   else sum.forEach(x=>{x.name="";x.s="Urinalysis: "+x.txt})}
+  const _=0,nw=isNew(r.at)?"new":"";
   if(r.none){rows.push(`<div class="brow none ${nw}"><span class="lk">${esc(RLBL[r.k]||TESTL[r.k]||r.k)}</span><span class="muted">${L.map(x=>esc(x.s)).join("; ")}</span>${tag(r)}</div>`);continue}
   if(TXTK.has(r.k)){rows.push(`<div class="brow ${nw}"><span class="lk">${esc(RLBL[r.k]||r.k)}</span><span class="bt">${L.map(x=>`<span class="${x.a?"ab":""}">${esc(/^(source imaging or sampling|imaging \d+|12-lead ecg|blood cultures)$/.test(x.key)?fillBlanks(x.txt,BC):fillBlanks(x.s,BC))}</span>`).join("<br>")}</span>${tag(r)}</div>`);continue}
   const used=new Set(),pick={};
@@ -1284,7 +1287,8 @@ function fillBlanks(t,C){t=String(t??"");if(!/_{2,}/.test(t))return t;const hit=
   .replace(/\b(performed|obtained|done|taken|acquired)\s+_{2,}/gi,(x,a)=>{hit("date");return a+" on an earlier date"})
   .replace(/\b(from|dated|since|of|to|on|until|before|after|through|and)\s+_{2,}/gi,(x,a)=>{hit("date");return a+" an earlier date"})
   .replace(/\s+(?:at|in|with|by|on)\s+_{2,}(?=\s*[.,;:]|\s*$)/gi,()=>{hit("dropped");return ""})
-  .replace(/\s*_{2,}/g,()=>{hit("dropped");return ""});
+  .replace(/\s*_{2,}/g,()=>{hit("dropped");return ""})
+  .replace(/\b(the treating team|the treating physician|the radiologist|the physician)\s*,?\s*(?:M\.?D\.?|D\.?O\.?|N\.?P\.?|P\.?A\.?(?:-C)?|R\.?N\.?)(?=[\s,;]|\.(?:\s|$)|$)/g,"$1");
  return t.replace(/[ \t]{2,}/g," ").replace(/ ([.,;])/g,"$1")}
 const NQ=/^(?:please\s+)?(?:evaluate|eval|assess|r\/o|ro|rule out|concern for|question|query|look for|check for|exclude|any|is there|interval change|compare)\b/i,
  NQIN=/(?:[,;:]|\s-|\s)\s*(?:please\s+)?(?:evaluate|eval|assess|r\/o|rule out|concern for|question of|to (?:assess|evaluate|rule out|r\/o|look for|exclude)|look for|check for|exclude)\b.*$/i;

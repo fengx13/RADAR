@@ -633,12 +633,19 @@ const tabName={own:"on your own",radar:"with RADAR"};
 
 /* answers -> the option format the simulation and RADAR use */
 function legacy(a){if(!a)return null;const d={_h:{},_dose:{}};if(a.tier)d.tier=a.tier;d.shock=(a.dx||[]).includes("Shock")?"yes":"no";d.dispo=a.dispo||"not yet decided";
- TESTKEYS.forEach(k=>{const s=(a.tests||{})[k];if(!s){d[k]="not needed";return}d[k]=s.when==="later"?"before ED disposition":"now";const h=num(s.h);if(s.when==="later"&&h!==null)d._h[k]=h});
- const x=a.tx||{};
+ /* Yana, 2026-12-22: tests can also be marked "not urgent (after the ED)". Such a test is not ordered during the ED course
+    (no result returns); the derived decision says "not needed" in the ED and lists the test in _afterTests. */
+ TESTKEYS.forEach(k=>{const s=(a.tests||{})[k];if(!s){d[k]="not needed";return}if(s.when==="after"){d[k]="not needed";(d._afterTests=d._afterTests||[]).push(k);return}d[k]=s.when==="later"?"before ED disposition":"now";const h=num(s.h);if(s.when==="later"&&h!==null)d._h[k]=h});
+ /* M19 (Mike Puskarich, 2026-12-21): a treatment can be needed but not urgent, or not done in the ED (his example: dialysis).
+    Such a treatment (when = "after") is kept in the saved answer and listed in _more with after:true, but it is not carried
+    out during the ED course: antibiotics count as not yet given, fluids as withheld, a vasopressor as not started. */
+ const x0=a.tx||{},x=Object.fromEntries(Object.entries(x0).filter(([,v])=>!v||v.when!=="after")),aft=Object.keys(x0).filter(k=>x0[k]&&x0[k].when==="after");
+ if(aft.length)d._after=aft;
+ if(x0.abx&&x0.abx.when==="after")d.abx="decide after more information";else
  if(x.abx){const h=x.abx.when==="later"?num(x.abx.h):null;d.abx=h!==null&&h>1?"within 3 h":"within 1 h";if(h!==null)d._h.abx=h}else d.abx="not indicated";
  if(x.fluids){d.fluids="give";const v=num(x.fluids.dose);if(v)d._dose.fluids=v;const h=x.fluids.when==="later"?num(x.fluids.h):null;if(h!==null)d._h.fluids=h}else d.fluids="withhold";
  d.vaso=x.vaso?"start or continue":"hold or stop";
- const more={tx:Object.entries(x).filter(([k])=>!["fluids","abx","vaso"].includes(k)).map(([k,v])=>({name:k==="other"?((v.note||"").trim()||"Other treatment"):TXL[k][1],dose:num(v.dose),unit:TXL[k][2],h:v.when==="later"?num(v.h):null,note:k==="other"?"":(v.note||"").trim()})),
+ const more={tx:Object.entries(x0).filter(([k,v])=>!["fluids","abx","vaso"].includes(k)||(v&&v.when==="after")).map(([k,v])=>({name:k==="other"?((v.note||"").trim()||"Other treatment"):TXL[k][1],dose:num(v.dose),unit:TXL[k][2],h:v.when==="later"?num(v.h):null,note:k==="other"?"":(v.note||"").trim(),...(v.when==="after"?{after:true}:{})})),
   txOther:(a.txOther||"").trim(),testsOther:(a.testsOther||"").trim(),testNotes:Object.entries(a.tests||{}).filter(([k,v])=>(v.note||"").trim()).map(([k,v])=>TESTL[k]+": "+v.note.trim()).join("; "),other:(a.other||"").trim(),dx:(a.dx||[]).filter(x=>x!=="Other"),dxOther:(a.dxOther||"").trim(),abxNote:x.abx?[(x.abx.note||"").trim(),num(x.abx.dose)!==null?num(x.abx.dose)+" g":""].filter(Boolean).join(" "):""};
  if(more.tx.length||more.txOther||more.testsOther||more.testNotes||more.other||more.abxNote||more.dx.length||more.dxOther)d._more=more;return d}
 const src=(tab,id,i)=>tab==="radar"&&isDone("radar",id,i)?A("radar",id)[i]:(isDone("own",id,i)?A("own",id)[i]:null);
@@ -646,7 +653,7 @@ const decs=(tab,id,upto)=>TP.slice(0,upto).map((_,i)=>legacy(src(tab,id,i)));
 const TXDELAY={oxygen:.1,furosemide:.3,heparin:.5,aspirin:.2,antipyretic:.3,benzo:.2,ntg:.3,bronch:.2,hydrocort:.4,other:.5};
 function simFor(tab,id,upto){const c=byId(id),sim=simulate(decs(tab,id,upto),c),at0=i=>i===0?"T0":TP[i];let abxSet=false;
  TP.slice(0,upto).forEach((_,i)=>{const s=src(tab,id,i);if(!s)return;const t=TPH[i];
-  Object.entries(s.tx||{}).forEach(([k,x])=>{const dose=num(x.dose),u=TXL[k][2],note=(x.note||"").trim();
+  Object.entries(s.tx||{}).forEach(([k,x])=>{if(x.when==="after")return;const dose=num(x.dose),u=TXL[k][2],note=(x.note||"").trim();
    if(k==="abx"&&!abxSet){abxSet=true;const e=sim.events.find(z=>/^Broad-spectrum antibiotics given/.test(z.txt));if(e)e.txt=`Antibiotics given (${note||c.abx}${note&&dose!==null?", "+dose+" g":""}) · ordered at ${at0(i)}`;return}
    if(TXDELAY[k]===undefined)return;const h=x.when==="later"?num(x.h):null;
    sim.events.push({at:r1(t+(h!==null?h:0)+TXDELAY[k]),txt:`${k==="other"?(note||"Other treatment"):TXL[k][1]}${dose!==null&&u?" "+dose+" "+u:""} given${k!=="other"&&note?" ("+note+")":""} · ordered at ${at0(i)}`})});
@@ -706,11 +713,20 @@ function renderTabs(){const n=t=>scoredIds().filter(id=>allDone(t,id)).length;
  const sb=tabsEl.querySelector("#submit");if(sb)sb.onclick=submitDialog}
 
 /* ---------- home ---------- */
+/* M21, M25 (Mike Puskarich, 2026-12-21/22): what to expect, said before anything else. Yana, 2026-12-22: on the Home
+   page, not as a tutorial page. */
+const beforeHtml=()=>`<div class="panel"><h2>Before you start</h2><div class="twocol even"><div>
+   <h3>Time and saving</h3><ul class="small"><li>Each patient takes about 10 to 15 minutes: first on your own, then with RADAR's card.</li><li>You can stop at any time and continue later.</li><li>You can submit at any time, also before you have finished.</li><li>Please do the tutorial (step 1 below) before the first patient. It shows how the page works.</li></ul>
+   <h3>What is in the record</h3><ul class="small"><li>These are real, de-identified emergency department visits from two US hospitals.</li><li>You see what was recorded at triage, the vital signs, laboratory results, imaging reports, the medicines given, and earlier diagnoses and home medicines.</li></ul>
+   <h3>What is not in the record</h3><ul class="small"><li>There is no history of present illness, no physical examination, no mental status and no physician or nursing note. The source records do not have them.</li><li>Please decide with what is shown. If you cannot judge without more history, write that in the note box. That is a useful answer.</li></ul></div><div>
+   <h3>How to answer</h3><ul class="small"><li>Each patient has five time points. At every time point, update your sepsis assessment and your other diagnoses as new results arrive.</li><li>A result is shown only if you order the test. It returns at the time it was available in the real visit.</li><li>If a test was not done during the real visit, the page says so and no result comes.</li><li>Order what you would order in your own practice. If something is not in the list, write it in the box under the list.</li><li>Antibiotics: write which ones in the box beside “Antibiotics”.</li><li>If a test or a treatment is needed but not urgent, or would be done after the emergency department (for example dialysis), choose “not urgent (after the ED)”. It is then not carried out during this visit, and such a test returns no result.</li><li>Level of care: answer as you would at your own hospital today. “Hospital care, not ICU” covers an observation stay and admission to the floor.</li><li>The only required answer at each time point is how sure you are (1 to 5).</li></ul>
+   <h3>Your first patients</h3><p class="small">The page takes a few patients to get used to. We record the order in which you see the patients, so we can check for this in the analysis.</p></div></div></div>`;
 function renderHome(){const n=t=>scoredIds().reduce((s,id)=>s+TP.filter((_,i)=>isDone(t,id,i)).length,0);
  app.innerHTML=`<div class="panel"><h2>Welcome, and thank you for reviewing RADAR</h2>
  <p>RADAR is a decision-support tool for possible sepsis in the emergency department. With this review we want to learn <b>whether RADAR helps in clinical care, and how much</b>. You manage real, de-identified emergency department visits on your own, then look at the same visits with RADAR's card. ${REAL&&REAL.practice.size?`Start with the ${REAL.practice.size} practice patients in the <b>Practice</b> tab: they are not scored, and there you can open RADAR's card at any time. Your own patients are in tabs 2 and 3.`:""} Thank you for your time.</p>
  <p class="small muted">Signed in as reviewer ${esc(REAL?REAL.clinician:"")}${REAL&&REAL.test?" (test account: practice patients, every patient with the reviewers' answers, and the reviewers' progress; read only)":""}. The visits come from research databases (MIMIC-IV-ED, MC-MED) under a data use agreement: please do not copy, save or share patient information. ${REAL&&REAL.sync?"Your answers are saved as you enter them, in this browser and on the review server; you can stop and come back on any computer with the same code and email.":"Your answers are saved in this browser as you enter them; you can stop and come back."} <a href="#" id="signout">Use a different access code</a></p>
  ${LIVE_URL&&!REAL?`<label style="display:block;max-width:420px;margin-top:8px">Live RADAR access code <span class="small muted">(from the RADAR team; leave empty to use the cards run in advance)</span><input type="password" id="r-code" value="${esc(S.liveCode||"")}" autocomplete="off"></label>`:""}</div>
+ ${beforeHtml()}
  <div class="cards">
   <button type="button" class="card" data-t="guide"><span class="cn">1</span><b>Tutorial and calibration</b><span>How the review works, what each score means, and a few examples to align the scores. About 5 minutes.</span><span class="cgo">${S.calib.done?"Done · open again":"Start here"}</span></button>
   ${REAL&&REAL.test?`<button type="button" class="card" data-t="prac"><span class="cn">2</span><b>Practice</b><span>The ${practiceIds().length} practice patients. RADAR's card can be opened at any time.</span><span class="cgo">Open</span></button><button type="button" class="card" data-t="all"><span class="cn">3</span><b>All patients</b><span>All ${nScored()} patients with each assigned reviewer's answers, on their own and with RADAR. Read only.</span><span class="cgo">Open</span></button>`:`<button type="button" class="card" data-t="own"><span class="cn">2</span><b>On your own</b><span>${REAL?"Your "+nScored()+" patients":"Five patients"}, five time points each (T0 to 6 h). Results of the tests you order are shown as recorded.</span><span class="cgo">${n("own")} of ${nScored()*5} time points done</span></button>
@@ -764,14 +780,6 @@ function demoWith(fn){const c0=CASE,t0=tp,p0=pickOpen;CASE=DEMO;tp=0;pickOpen={}
 const demoSide=()=>`<nav class="side">${[1,2,3,4,5].map(n=>`<div class="pt ${n===1?"on":""}"><div class="ptn">Patient ${n}</div><div class="ptt small">${n===1?"62-year-old woman · fever and confusion":"age · main complaint"}</div><div class="tps">${TP.map((t,i)=>`<span class="tpb ${n===1&&i===0?"on":""}">${t}</span>`).join("")}</div></div>`).join("")}</nav>`;
 const demoTl=()=>`<div class="tl">${TP.map((t,i)=>`<span class="tpb ${i===0?"on":""}">${t}</span>`).join("")}</div>`;
 const GUIDE=[
- /* M21, M25 (Mike Puskarich, 2026-12-21/22): one page that says what to expect, before anything else */
- {h:"Before you start",
-  b:()=>`<div class="twocol even"><div>
-   <h3>Time and saving</h3><ul class="small"><li>Each patient takes about 10 to 15 minutes: first on your own, then with RADAR's card.</li><li>Everything is saved as you enter it. You can stop at any time and continue later, on any computer.</li><li>You can submit at any time, also before you have finished.</li><li>Please read the next pages before the first patient. They show how the page works.</li></ul>
-   <h3>What is in the record</h3><ul class="small"><li>These are real, de-identified emergency department visits from two US hospitals.</li><li>You see what was recorded at triage, the vital signs, laboratory results, imaging reports, the medicines given, and earlier diagnoses and home medicines.</li></ul>
-   <h3>What is not in the record</h3><ul class="small"><li>There is no history of present illness, no physical examination, no mental status and no physician or nursing note. The source records do not have them.</li><li>Please decide with what is shown. If you cannot judge without more history, write that in the note box. That is a useful answer.</li></ul></div><div>
-   <h3>How to answer</h3><ul class="small"><li>Each patient has five time points. At every time point, update your sepsis assessment and your other diagnoses as new results arrive.</li><li>A result is shown only if you order the test. It returns at the time it was available in the real visit.</li><li>If a test was not done during the real visit, the page says so and no result comes.</li><li>Order what you would order in your own practice. If something is not in the list, write it in the box under the list.</li><li>Antibiotics: write which ones in the box beside “Antibiotics”.</li><li>Level of care: answer as you would at your own hospital today. “Hospital care, not ICU” covers an observation stay and admission to the floor.</li><li>The only required answer at each time point is how sure you are (1 to 5).</li></ul>
-   <h3>Your first patients</h3><p class="small">The page takes a few patients to get used to. We record the order in which you see the patients, so we can check for this in the analysis.</p></div></div>`},
  {h:"How the review works",
   b:()=>demoWith(sim=>figHtml(`<div class="shell">${demoSide()}<div class="work"><div class="actions"><span><b>Patient 1 of 5</b> · on your own · T0</span>${demoTl()}</div><div class="grid"><div class="panel" id="f-chart">${chartHtml(sim)}</div><div class="panel" id="f-plan"><h2>What would you order now?</h2>${formHtml9(clone(DEMO_ANS),"own",sim)}</div></div></div></div>`,1280,210,230))+
    `<div class="cards two"><div class="card static"><span class="cn">2</span><b>On your own</b><span>At each time point you read the chart and enter your plan. When you save, your orders are carried out: the tests you order show their results from the real record when they return.</span></div>
@@ -809,7 +817,7 @@ function renderGuide(){const i=Math.min(S.guide||0,GUIDE.length-1),P=GUIDE[i],C=
 
 /* ---------- the plan form ---------- */
 const pills=(name,opts,val,lab)=>`<div class="opts">${opts.map(o=>`<label style="--oc:var(--o-${OC[o]||"blue"})"><input type="radio" name="${name}" data-f="pill" value="${esc(o)}" ${String(val)===String(o)?"checked":""}>${esc(lab?lab(o):o)}</label>`).join("")}</div>`;
-const whenHtml=(grp,k,s)=>`<span class="when"><label><input type="radio" name="${grp}w-${k}" data-f="${grp}when" data-k="${k}" value="now" ${s.when!=="later"?"checked":""}> now</label> <label><input type="radio" name="${grp}w-${k}" data-f="${grp}when" data-k="${k}" value="later" ${s.when==="later"?"checked":""}> later, in</label> <input type="text" inputmode="decimal" class="numin" data-f="${grp}h" data-k="${k}" value="${esc(s.h||"")}" aria-label="hours" ${s.when==="later"?"":"disabled"}> h</span>`;
+const whenHtml=(grp,k,s)=>`<span class="when"><label><input type="radio" name="${grp}w-${k}" data-f="${grp}when" data-k="${k}" value="now" ${s.when!=="later"&&s.when!=="after"?"checked":""}> now</label> <label><input type="radio" name="${grp}w-${k}" data-f="${grp}when" data-k="${k}" value="later" ${s.when==="later"?"checked":""}> later, in</label> <input type="text" inputmode="decimal" class="numin" data-f="${grp}h" data-k="${k}" value="${esc(s.h||"")}" aria-label="hours" ${s.when==="later"?"":"disabled"}> h <label title="Needed, but not urgent: it can wait until after the emergency department. It is not carried out during this visit${grp==="t"?", so no result returns":""}."><input type="radio" name="${grp}w-${k}" data-f="${grp}when" data-k="${k}" value="after" ${s.when==="after"?"checked":""}> not urgent (after the ED)</label></span>`;
 function formHtml9(a,tab,sim){const now=TPH[tp];
  const ordered=TESTKEYS.filter(k=>sim.orders[k]);const nT=Object.keys(a.tests).length,nX=Object.keys(a.tx).length;
  const tnote=k=>k==="cultures"?"site(s), for example left arm and right arm":"notes (optional)";
@@ -847,7 +855,7 @@ function emptyList(a){const m=[];if(!a.tier)m.push(["sec-tier","sepsis likelihoo
  if(!Object.keys(a.tests).length&&!a.testsOther.trim())m.push(["sec-tests",tp===0?"tests (none chosen)":"new tests (none chosen)"]);
  Object.entries(a.tests).forEach(([k,s])=>{if(s.when==="later"&&num(s.h)===null)m.push(["sec-tests","time for "+TESTL[k]])});
  if(!Object.keys(a.tx).length&&!a.txOther.trim())m.push(["sec-tx","treatment (none chosen)"]);
- Object.entries(a.tx).forEach(([k,s])=>{if(s.when==="later"&&num(s.h)===null)m.push(["sec-tx","time for "+TXL[k][1]]);if(TXL[k][2]&&num(s.dose)===null)m.push(["sec-tx","dose of "+TXL[k][1]])});
+ Object.entries(a.tx).forEach(([k,s])=>{if(s.when==="later"&&num(s.h)===null)m.push(["sec-tx","time for "+TXL[k][1]]);if(TXL[k][2]&&s.when!=="after"&&num(s.dose)===null)m.push(["sec-tx","dose of "+TXL[k][1]])});
  if(!a.dispo)m.push(["sec-dispo","level of care"]);return m}
 const FIELDS=["tier","dx","dxOther","tests","testsOther","tx","txOther","dispo","conf","other"];
 const changedFields=(a,b)=>FIELDS.filter(k=>JSON.stringify(a[k]??null)!==JSON.stringify(b[k]??null));
@@ -1104,7 +1112,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-22T16:42:19Z";
+const BUILD="real-2 2026-12-22T16:52:45Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}

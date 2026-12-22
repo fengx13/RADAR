@@ -177,7 +177,7 @@ table.pg{border-collapse:collapse;width:100%;font-size:14px}table.pg th,table.pg
 <script>
 /* ===================== Decisions ===================== */
 const WHEN=["now","before ED disposition","not needed","already done"];
-const TESTS=[["cultures","Blood cultures"],["lactate","Lactate"],["cbc","Complete blood count (CBC)"],["bmp","Basic metabolic panel (BMP): sodium, potassium, chloride, bicarbonate, BUN, creatinine, glucose"],["lft","Liver function tests"],["coag","Coagulation: PT/INR, PTT"],["troponin","High-sensitivity troponin"],["bnp","NT-proBNP"],["uds","Urine drug screen"],["vbg","Venous blood gas"],["ua","Urinalysis"],["cxr","Chest X-ray"],["ecg","12-lead ECG"],["pocus","Bedside cardiac and IVC ultrasound (volume status)"],["aorta","Bedside ultrasound of the abdominal aorta (aneurysm)"],["ctpa","CT pulmonary angiography"],["srcimg","Imaging or sampling of a suspected source (CT, ultrasound)"],["otherlab","Other laboratory tests (lipase, CRP, viral tests, etc.)"]];
+const TESTS=[["cultures","Blood cultures"],["lactate","Lactate"],["cbc","Complete blood count (CBC)"],["bmp","Basic metabolic panel (BMP): sodium, potassium, chloride, bicarbonate, BUN, creatinine, glucose"],["lft","Liver function tests"],["coag","Coagulation: PT/INR, PTT"],["ddimer","D-dimer"],["troponin","High-sensitivity troponin"],["bnp","NT-proBNP"],["uds","Urine drug screen"],["vbg","Venous blood gas"],["ua","Urinalysis"],["cxr","Chest X-ray"],["ecg","12-lead ECG"],["pocus","Bedside cardiac and IVC ultrasound (volume status)"],["aorta","Bedside ultrasound of the abdominal aorta (aneurysm)"],["ctpa","CT pulmonary angiography"],["srcimg","Imaging or sampling of a suspected source (CT, ultrasound)"],["otherlab","Other laboratory tests (lipase, CRP, viral tests, etc.)"]];
 const DECISIONS=[
  ["tier","Sepsis likelihood",["unlikely","possible","probable","definite"],"Assessment"],
  ["shock","Shock or hypoperfusion",["yes","possible: need more data","no"],"Assessment"],
@@ -192,7 +192,10 @@ const LABEL=Object.fromEntries(DECISIONS.map(d=>[d[0],d[1].split(":")[0]]));
 const HINT={
  fluids:"First bolus: 30 mL/kg balanced crystalloid (Lactated Ringer's, 2,100 mL for 70 kg) over 1 h. After it, “give” means another 500 mL.",
  vaso:"Norepinephrine via peripheral IV, titrated by the nurse to MAP ≥ 65.",
- dispo:"The level of care the patient needs, not a named unit (units differ between hospitals). Observation-level = an observation, monitored or ward bed, as your hospital does it."};
+ dispo:"The level of care the patient needs, not a named unit (units differ between hospitals). “Hospital care, not ICU” covers an observation stay and admission to the floor (a general ward or monitored bed). Answer as you would at your own hospital today."};
+/* M20 (Mike Puskarich, 2026-12-21): "observation" means a stay under 24 h to many US physicians, and "floor" was missing.
+   Only the words shown change; the stored answer stays "observation-level", so earlier answers remain comparable. */
+const DLAB={"observation-level":"hospital care, not ICU (observation or floor)"},dlab=o=>DLAB[o]||o;
 const OC={"unlikely":"green","possible":"amber","probable":"red","definite":"purple","yes":"red","possible: need more data":"amber","no":"green",
  "now":"red","before ED disposition":"amber","not needed":"grey","already done":"blue","within 1 h":"red","within 3 h":"amber","decide after more information":"teal","not indicated":"grey","already given":"blue",
  "give":"blue","withhold":"grey","start or continue":"red","hold or stop":"grey","not yet decided":"grey","discharge-level":"green","observation-level":"amber","ICU-level care":"red"};
@@ -311,8 +314,8 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
    Norepinephrine: titrated to MAP 66-68. Lactate falls 0.4 mmol/L per h once MAP >= 65 after fluids or vasopressor.
    Orders are carried out with usual ED delays; tests return only if ordered. */
 const DRAW={now:.2,"before ED disposition":1.5};
-const TURN={srcimg:1.0,otherlab:1.0,cultures:3.0,lactate:.4,cbc:.9,bmp:1.1,lft:1.2,coag:1.0,troponin:1.0,bnp:1.0,uds:1.0,vbg:.3,ua:.8,cxr:.4,ecg:0,pocus:0,aorta:0,ctpa:.8};
-const DONE_TXT={srcimg:"Source imaging or sampling done",otherlab:"Other laboratory tests sent",cultures:"Blood cultures drawn",lactate:"Lactate drawn",cbc:"CBC drawn",bmp:"BMP drawn",lft:"Liver function tests drawn",coag:"Coagulation tests drawn",troponin:"Troponin drawn",bnp:"NT-proBNP drawn",uds:"Urine drug screen sent",vbg:"Venous blood gas drawn",ua:"Urine sample sent",cxr:"Portable chest X-ray taken",ecg:"12-lead ECG recorded",pocus:"Bedside cardiac and IVC ultrasound done",aorta:"Bedside aortic ultrasound done",ctpa:"CT pulmonary angiography done"};
+const TURN={srcimg:1.0,otherlab:1.0,cultures:3.0,lactate:.4,cbc:.9,bmp:1.1,lft:1.2,coag:1.0,ddimer:1.0,troponin:1.0,bnp:1.0,uds:1.0,vbg:.3,ua:.8,cxr:.4,ecg:0,pocus:0,aorta:0,ctpa:.8};
+const DONE_TXT={srcimg:"Source imaging or sampling done",otherlab:"Other laboratory tests sent",cultures:"Blood cultures drawn",lactate:"Lactate drawn",cbc:"CBC drawn",bmp:"BMP drawn",lft:"Liver function tests drawn",coag:"Coagulation tests drawn",ddimer:"D-dimer drawn",troponin:"Troponin drawn",bnp:"NT-proBNP drawn",uds:"Urine drug screen sent",vbg:"Venous blood gas drawn",ua:"Urine sample sent",cxr:"Portable chest X-ray taken",ecg:"12-lead ECG recorded",pocus:"Bedside cardiac and IVC ultrasound done",aorta:"Bedside aortic ultrasound done",ctpa:"CT pulmonary angiography done"};
 const r1=x=>Math.round(x*10)/10;
 function simulate(dec,c){c=c||CASE;if(c.real)return simulateReal(dec,c);const P=c.phys;
  const orders={},XV={};let bolus=null,extra=[],vasoStart=null,vasoStop=null,abx=null,dispo=null;
@@ -334,7 +337,7 @@ function simulate(dec,c){c=c||CASE;if(c.real)return simulateReal(dec,c);const P=
  const vital=t=>{const m=map(t),dbp=Math.round(m-P.pp/3),sbp=dbp+P.pp,hr=Math.round(P.hr0+P.hrSlope*t-(fluidVol(t)>=2000&&!P.fluidHarm?5:0)+(onVaso(t)?3:0)),harm=Math.round(P.fluidHarm*3*fluidVol(t)/2000);
   return {t,T:t===0?P.T[0]:(t>=3?P.T[1]:""),hr:Math.max(55,Math.min(hr,P.hrCap)),rr:(t<1?P.rr[0]:(t<3?P.rr[1]:P.rr[2]))+harm,spo2:Math.max(80,(t<3?P.spo2[0]:P.spo2[1])-harm),bp:`${sbp}/${dbp}`,map:Math.round(m),ne:nedose(t),fluid:fluidVol(t),method:t===0?"automated cuff":"repeat, appropriately sized cuff"}};
  const results=[];const R=(k,at,name,items)=>{results.push({k,at:r1(at),name,items})};const O=k=>orders[k];
- const NAME={ecg:"ECG",lactate:"Lactate",vbg:"Venous blood gas",cbc:"Complete blood count",bmp:"Basic metabolic panel",lft:"Liver function tests",coag:"Coagulation",troponin:"High-sensitivity troponin",bnp:"NT-proBNP",uds:"Urine drug screen",ua:"Urinalysis",cxr:"Chest X-ray",pocus:"Bedside cardiac and IVC ultrasound",aorta:"Bedside aortic ultrasound",ctpa:"CT pulmonary angiography",cultures:"Blood cultures"};
+ const NAME={ecg:"ECG",lactate:"Lactate",vbg:"Venous blood gas",cbc:"Complete blood count",bmp:"Basic metabolic panel",lft:"Liver function tests",coag:"Coagulation",ddimer:"D-dimer",troponin:"High-sensitivity troponin",bnp:"NT-proBNP",uds:"Urine drug screen",ua:"Urinalysis",cxr:"Chest X-ray",pocus:"Bedside cardiac and IVC ultrasound",aorta:"Bedside aortic ultrasound",ctpa:"CT pulmonary angiography",cultures:"Blood cultures"};
  const fict=c.fictionalTests||[];
  ["ecg","lactate","vbg","cbc","bmp","lft","coag","troponin","bnp","uds","ua","cxr","pocus","aorta","ctpa","cultures"].forEach(k=>{const o=O(k);if(!o)return;
   let items;if(k==="lactate"){const L=lact(o.done);items=[[`Lactate ${L.toFixed(1)} mmol/L`,L>=2?1:0]]}else{const f=c.res[k];items=typeof f==="function"?f({lact:lact(o.done),t:o.done}):f}
@@ -346,7 +349,7 @@ function simulate(dec,c){c=c||CASE;if(c.real)return simulateReal(dec,c);const P=
  extra.forEach(s=>events.push({at:s,txt:`Lactated Ringer's ${Math.round(XV[s]||500)} mL bolus started`}));
  if(vasoStart!==null)events.push({at:vasoStart,txt:"Norepinephrine started via peripheral IV, titrated to MAP ≥ 65"});
  if(vasoStop!==null)events.push({at:vasoStop,txt:"Norepinephrine stopped"});
- if(dispo)events.push({at:dispo.at,txt:`Bed requested: ${dispo.where}`});
+ if(dispo)events.push({at:dispo.at,txt:`Bed requested: ${dlab(dispo.where)}`});
  return {orders,abx,bolus,extra,extraVol:XV,vasoStart,vasoStop,dispo,vital,map,lact,fluidVol,onVaso,results,events};
 }
 const VT=[0,.5,1,1.5,2,3,4,5,6];
@@ -492,7 +495,7 @@ const ITEM_KEYS={blood_cultures:["cultures"],serum_lactate:["lactate"],sepsis_la
 const ITEM_NAME={blood_cultures:"Blood cultures",serum_lactate:"Lactate",sepsis_lab_panel:"Sepsis lab panel (CBC, BMP, liver tests, coagulation, blood gas)",urinalysis:"Urinalysis",chest_xray:"Chest X-ray",source_imaging_or_sampling:"Imaging or sampling of a suspected source",alternative_diagnosis_testing:"Testing for an alternative diagnosis (for example CT pulmonary angiography for PE)",ecg_12_lead:"12-lead ECG",pocus_cardiac_ivc:"Bedside cardiac and IVC ultrasound",aortic_imaging:"Aortic imaging"};
 const PRI={immediate:"now",before_ed_disposition:"before ED disposition"};
 const LEVEL={ICU:"ICU-level care",discharge:"discharge-level",observation_level:"observation-level",observation:"observation-level",ward:"observation-level"};
-const RES_NAME={cultures:"blood cultures",lactate:"lactate",cbc:"CBC",bmp:"BMP",lft:"liver tests",coag:"coagulation",troponin:"troponin",bnp:"NT-proBNP",uds:"drug screen",vbg:"blood gas",ua:"urinalysis",cxr:"chest X-ray",ecg:"ECG",pocus:"bedside ultrasound",aorta:"aortic ultrasound",ctpa:"CT pulmonary angiography"};
+const RES_NAME={cultures:"blood cultures",lactate:"lactate",cbc:"CBC",bmp:"BMP",lft:"liver tests",coag:"coagulation",ddimer:"D-dimer",troponin:"troponin",bnp:"NT-proBNP",uds:"drug screen",vbg:"blood gas",ua:"urinalysis",cxr:"chest X-ray",ecg:"ECG",pocus:"bedside ultrasound",aorta:"aortic ultrasound",ctpa:"CT pulmonary angiography"};
 const lvl=p=>p==null?null:(p>=75?"high":p>=50?"moderate":"low");
 const srcTag=s=>String(s).replace(/\s*\[([^\]]+)\]$/,(m,x)=>` <span class=src>${esc(x)}</span>`);
 function featuresNow(sim,t){return {results:[...new Set(sim.results.filter(r=>r.at<=t).map(r=>r.k))].sort(),abx:sim.abx!==null&&sim.abx<=t,fluids:sim.fluidVol(t)>0,vaso:sim.onVaso(t)}}
@@ -761,6 +764,14 @@ function demoWith(fn){const c0=CASE,t0=tp,p0=pickOpen;CASE=DEMO;tp=0;pickOpen={}
 const demoSide=()=>`<nav class="side">${[1,2,3,4,5].map(n=>`<div class="pt ${n===1?"on":""}"><div class="ptn">Patient ${n}</div><div class="ptt small">${n===1?"62-year-old woman · fever and confusion":"age · main complaint"}</div><div class="tps">${TP.map((t,i)=>`<span class="tpb ${n===1&&i===0?"on":""}">${t}</span>`).join("")}</div></div>`).join("")}</nav>`;
 const demoTl=()=>`<div class="tl">${TP.map((t,i)=>`<span class="tpb ${i===0?"on":""}">${t}</span>`).join("")}</div>`;
 const GUIDE=[
+ /* M21, M25 (Mike Puskarich, 2026-12-21/22): one page that says what to expect, before anything else */
+ {h:"Before you start",
+  b:()=>`<div class="twocol even"><div>
+   <h3>Time and saving</h3><ul class="small"><li>Each patient takes about 10 to 15 minutes: first on your own, then with RADAR's card.</li><li>Everything is saved as you enter it. You can stop at any time and continue later, on any computer.</li><li>You can submit at any time, also before you have finished.</li><li>Please read the next pages before the first patient. They show how the page works.</li></ul>
+   <h3>What is in the record</h3><ul class="small"><li>These are real, de-identified emergency department visits from two US hospitals.</li><li>You see what was recorded at triage, the vital signs, laboratory results, imaging reports, the medicines given, and earlier diagnoses and home medicines.</li></ul>
+   <h3>What is not in the record</h3><ul class="small"><li>There is no history of present illness, no physical examination, no mental status and no physician or nursing note. The source records do not have them.</li><li>Please decide with what is shown. If you cannot judge without more history, write that in the note box. That is a useful answer.</li></ul></div><div>
+   <h3>How to answer</h3><ul class="small"><li>Each patient has five time points. At every time point, update your sepsis assessment and your other diagnoses as new results arrive.</li><li>A result is shown only if you order the test. It returns at the time it was available in the real visit.</li><li>If a test was not done during the real visit, the page says so and no result comes.</li><li>Order what you would order in your own practice. If something is not in the list, write it in the box under the list.</li><li>Antibiotics: write which ones in the box beside “Antibiotics”.</li><li>Level of care: answer as you would at your own hospital today. “Hospital care, not ICU” covers an observation stay and admission to the floor.</li><li>The only required answer at each time point is how sure you are (1 to 5).</li></ul>
+   <h3>Your first patients</h3><p class="small">The page takes a few patients to get used to. We record the order in which you see the patients, so we can check for this in the analysis.</p></div></div>`},
  {h:"How the review works",
   b:()=>demoWith(sim=>figHtml(`<div class="shell">${demoSide()}<div class="work"><div class="actions"><span><b>Patient 1 of 5</b> · on your own · T0</span>${demoTl()}</div><div class="grid"><div class="panel" id="f-chart">${chartHtml(sim)}</div><div class="panel" id="f-plan"><h2>What would you order now?</h2>${formHtml9(clone(DEMO_ANS),"own",sim)}</div></div></div></div>`,1280,210,230))+
    `<div class="cards two"><div class="card static"><span class="cn">2</span><b>On your own</b><span>At each time point you read the chart and enter your plan. When you save, your orders are carried out: the tests you order show their results from the real record when they return.</span></div>
@@ -814,7 +825,7 @@ function formHtml9(a,tab,sim){const now=TPH[tp];
   <details class="pick" data-pick="tx" ${pickOpen.tx?"open":""}><summary>${tp===0?"Choose treatments":"Choose treatments for now"} <span class="cnt">${nX} chosen</span></summary><div class="plist">${TXS.map(([k,l])=>`<label><input type="checkbox" data-f="xsel" data-k="${k}" ${a.tx[k]?"checked":""}> ${esc(l)}</label>`).join("")}</div></details>
   ${Object.keys(a.tx).map(k=>{const s=a.tx[k],[,l,u]=TXL[k];return `<div class="item"><b>${esc(l)}</b>${whenHtml("x",k,s)}<span class="when">dose <input type="text" inputmode="decimal" class="numin wide" data-f="xdose" data-k="${k}" value="${esc(s.dose||"")}" aria-label="dose" placeholder="${k==="fluids"?String(30*CASE.weight):""}"> ${esc(u)}${k==="fluids"?` <span class="small muted">(30 mL/kg = ${(30*CASE.weight).toLocaleString("en-US")} mL${CASE.weightUnknown?"; weight not in the record, 70 kg assumed":""})</span>`:""}</span><input type="text" data-f="xnote" data-k="${k}" value="${esc(s.note||"")}" placeholder="${k==="abx"?"which antibiotic(s)":k==="other"?"which treatment":"notes (optional)"}"></div>`}).join("")}
   <input type="text" data-f="text" data-k="txOther" value="${esc(a.txOther)}" placeholder="Other treatments (write in)" style="margin-top:6px"></div>
- <div class="fsec" id="sec-dispo"><h3>Level of care</h3><div class="frow"><div class="fl">Level of care</div>${pills("dispo",DISPOS,a.dispo)}</div></div>
+ <div class="fsec" id="sec-dispo"><h3>Level of care</h3><div class="frow"><div class="fl">Level of care</div>${pills("dispo",DISPOS,a.dispo,dlab)}</div></div>
  <div class="fsec" id="sec-conf"><h3>${tab==="radar"?"Has your confidence changed?":"Your confidence"}</h3><div class="frow"><div class="fl">${tab==="radar"?"How sure are you about this plan now?":"How sure are you about this plan?"} <span class="req">required</span></div><div>${pills("conf",[1,2,3,4,5],a.conf)}</div></div></div>
  <label class="other">Other orders or diagnoses you would consider<textarea data-f="text" data-k="other" placeholder="Anything not listed above">${esc(a.other)}</textarea></label>
  ${tab==="radar"?`<div class="fsec" id="sec-rad"><h3>RADAR's card at ${TP[tp]}</h3><div><b>How did RADAR's card affect your care of this patient at this time point?</b> <span class="req">required</span>${radOpts("rad",a.radarRating)}</div>
@@ -862,7 +873,7 @@ function pullSrc(html,ids){return String(html).replace(/\s*<span class="?src"?>(
 const RISK={"case-sepsis-urinary__bundle":{"T0":0.8633,"C0_5":0.8439},"case-sepsis-urinary__broad":{"T0":0.8633,"C0_5":0.8439},"case-sepsis-urinary__delayed":{"T0":0.8633,"C1":0.8479},"case-pe__bundle":{"T0":0.8005,"C0_5":0.7704},"case-pe__broad":{"T0":0.8005,"C0_5":0.7397},"case-pe__delayed":{"T0":0.8005,"C1":0.7014},"case-hf__bundle":{"T0":0.2063,"C0_5":0.1666},"case-hf__broad":{"T0":0.2063,"C0_5":0.1468},"case-hf__delayed":{"T0":0.2063,"C1":0.1297},"case-tox__bundle":{"T0":0.2612,"C0_5":0.3729,"C1":0.6333,"C3":0.1885},"case-tox__broad":{"T0":0.2612,"C0_5":0.3568,"C1":0.6333},"case-tox__delayed":{"T0":0.2612,"C1":0.2763,"C3":0.1885},"case-acs__bundle":{"T0":0.8665,"C0_5":0.9053,"C1":0.9166,"C3":0.9231},"case-acs__broad":{"T0":0.8665,"C0_5":0.8988,"C1":0.8625},"case-acs__delayed":{"T0":0.8665,"C1":0.7741,"C3":0.8803}};
 const CPS=["T0","C0_5","C1","C3","C6"];
 function riskOf(R){if(R.risk!=null)return R.risk;const m=R.prerun&&RISK[R.prerun.path];if(!m)return null;let v=null;for(const c of CPS){if(m[c]!=null)v=m[c];if(c===R.prerun.checkpoint)break}return v}
-function cardHtml(R){return radarTidyHtml(cardHtml0(R))}
+function cardHtml(R){return radarTidyHtml(cardHtml0(R)).replace(/\bobservation-level(?: care)?/g,DLAB["observation-level"])}
 function cardHtml0(R){const ids=[];const conf=p=>p.pct!=null?`<span class="conf conf-${lvl(p.pct)}"${p.rule?' title="A fixed rule in RADAR gave this answer; the percentage is how often such an answer was right in 600 past patients"':""}>confidence ${Math.round(p.pct)}% · ${p.rule?"rule":lvl(p.pct)}</span>`:p.lik!=null?`<span class="conf conf-lik" title="RADAR left this undecided; the percentage is how likely it is, from 600 past patients">${Math.round(p.lik)}% likely</span>`:p.rule?`<span class="conf conf-rule" title="A fixed rule in RADAR decided this item, so RADAR gives no confidence for it">fixed rule</span>`:p.conf?`<span class="conf conf-${p.conf}">confidence: ${p.conf}</span>`:"";
  const prep=it=>({txt:hum(pullSrc(it.txt,ids)),F:(it.forr||[]).map(x=>hum(pullSrc(x,ids))),G:(it.against||[]).map(x=>hum(pullSrc(x,ids))),M:(it.more||[]).map(x=>hum(pullSrc(x,ids))),conf:it.conf,pct:it.pct,lik:it.lik,rule:it.rule});
  const tip=p=>p.F.length||p.G.length||p.M.length?`<span class="tipbox">${p.F.length?`<span><b>For:</b> ${p.F.join("; ")}</span>`:""}${p.G.length?`<span><b>Against:</b> ${p.G.join("; ")}</span>`:""}${p.M.length?`<span class="more"><b>More data needed:</b> ${p.M.join("; ")}</span>`:""}</span>`:"";
@@ -1093,7 +1104,7 @@ restartUI();
 document.getElementById("home").onclick=e=>{e.preventDefault();setTab("home")};
 /* Automatic update, once each time the page is opened: the page asks the server which build is current (never from cache); if this copy is older it
    saves the answers, refreshes the browser's copy and reloads by itself. One attempt per build, so it cannot loop. */
-const BUILD="real-2 2026-12-18T22:14:01Z";
+const BUILD="real-2 2026-12-22T16:42:19Z";
 async function checkVersion(){if(!/^https?:$/.test(location.protocol))return;try{
   const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.json()).build;if(!v||v===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem("radar-review-reload")}catch(e){}if(tried===v)return;try{sessionStorage.setItem("radar-review-reload",v)}catch(e){}
@@ -1150,7 +1161,7 @@ const gated=id=>!isPractice(id);
 const nScored=()=>scoredIds().length;
 function pnm(id){if(isPractice(id))return "Practice patient "+(S.order.filter(isPractice).indexOf(id)+1);return "Patient "+(scoredIds().indexOf(id)+1)}
 const ofN=id=>isPractice(id)?REAL.practice.size:nScored();
-const RKEYS={cultures:1,lactate:1,cbc:1,bmp:1,lft:1,coag:1,troponin:1,bnp:1,uds:1,vbg:1,ua:1,cxr:1,ecg:1,pocus:1,aorta:1,ctpa:1,srcimg:1,otherlab:1};
+const RKEYS={cultures:1,lactate:1,cbc:1,bmp:1,lft:1,coag:1,ddimer:1,troponin:1,bnp:1,uds:1,vbg:1,ua:1,cxr:1,ecg:1,pocus:1,aorta:1,ctpa:1,srcimg:1,otherlab:1};
 /* an entry written in capitals in the source ("HYPERTENSION") is shown in sentence case; common abbreviations stay in capitals */
 const ACR=/\b(copd|chf|hiv|aids|esrd|ckd|cad|gerd|dvt|pe|uti|mi|cva|tia|osa|bph|iddm|niddm|hcv|hbv|icd|nos|ii|iii|iv|dm|htn|afib|svt|pvd|pad|ra|sle|ms|tb|mrsa|vre|ed|icu|bmi|ptsd|adhd|ibs|ibd|pcos|nstemi|stemi|cabg|pci|aaa|avm|sbo|gi|ent|po|iv|pr|hcl|er|xr|sr|dr|ec)\b/gi;
 const tidyCase=x=>{x=String(x);if(x.length<5||x!==x.toUpperCase()||!/[A-Z]{3}/.test(x))return x;const l=x.toLowerCase();return (l.charAt(0).toUpperCase()+l.slice(1)).replace(ACR,m=>m.toUpperCase())};
@@ -1210,8 +1221,13 @@ function rxName(x,dose){const raw=medCase(String(x||"").trim());if(!raw)return "
  return n+(dose&&d?" "+d[1]+" "+d[2].toLowerCase().replace(/^(gram|gm)$/,"g"):"")+(rt?" "+rt:"")}
 function realToCase(v,practice){const t0=String(v.title||"Patient").replace(/· _{2,}\s*$/,"· no chief complaint recorded"),tm=t0.match(/^(\d+-year-old \w+) · (.*)$/);
  return {id:v.id,real:true,practice,title:tm?tm[1]+" · "+titleCC(tm[2]):t0,titleRaw:t0,triage:v.triage||[],problems:tidyProblems(v.problems),comorb:tidyProblems(v.comorbid||[]),homeMeds:homeList(v).filter(x=>!SUPPLY.test(x)),homeSupplies:homeList(v).filter(x=>SUPPLY.test(x)),
- baseline:v.baseline||"",weight:70,weightUnknown:true,abx:"as ordered",vitals:mergeVitals((v.vitals||[]).filter(x=>["T","hr","rr","spo2","sbp"].some(k=>x[k]!=null&&x[k]!==""))),rres:v.results||[],reports:v.reports||[],orderNotes:v.order_notes||[],prior:v.prior_visits||[],
+ baseline:v.baseline||"",weight:70,weightUnknown:true,abx:"as ordered",vitals:mergeVitals((v.vitals||[]).filter(x=>["T","hr","rr","spo2","sbp"].some(k=>x[k]!=null&&x[k]!==""))),rres:splitDD(v.results||[]),reports:v.reports||[],orderNotes:v.order_notes||[],prior:v.prior_visits||[],
  record:v.record||{},card:v.card||null,modelNote:""}}
+
+/* M22 (Mike Puskarich, 2026-12-22): D-dimer can be ordered on its own. The case files store it in the coagulation
+   group; here it is moved to a group of its own, so it returns only when D-dimer is ordered. No value is added or dropped. */
+const isDD=it=>/^d.?dimer/i.test(String(it&&it[0]).trim());
+function splitDD(R){const out=[];for(const r of R){if(r.k!=="coag"||!(r.items||[]).some(isDD)){out.push(r);continue}const rest=r.items.filter(x=>!isDD(x));if(rest.length)out.push({...r,items:rest});out.push({...r,k:"ddimer",items:r.items.filter(isDD)})}return out}
 
 /* ----- what happens to the reviewer's orders on a real visit ----- */
 function simulateReal(dec,c){const orders={},XV={};let bolus=null,extra=[],vasoStart=null,vasoStop=null,abx=null,dispo=null;
@@ -1239,7 +1255,7 @@ function simulateReal(dec,c){const orders={},XV={};let bolus=null,extra=[],vasoS
  extra.forEach(s=>events.push({at:s,txt:`Lactated Ringer's ${Math.round(XV[s]||500)} mL bolus started`}));
  if(vasoStart!==null)events.push({at:vasoStart,txt:"Norepinephrine started, titrated to MAP ≥ 65"});
  if(vasoStop!==null)events.push({at:vasoStop,txt:"Norepinephrine stopped"});
- if(dispo)events.push({at:dispo.at,txt:`Bed requested: ${dispo.where}`});
+ if(dispo)events.push({at:dispo.at,txt:`Bed requested: ${dlab(dispo.where)}`});
  return {real:true,orders,abx,bolus,extra,extraVol:XV,vasoStart,vasoStop,dispo,vital,map:t=>vital(t).map,lact:()=>null,fluidVol,onVaso,results,events}}
 
 /* ----- the chart for a real visit ----- */
@@ -1262,7 +1278,7 @@ const SHORT=[[/^ck mb index/,"CK-MB index"],[/^beta hcg/,"hCG"],[/^cdiff ct valu
  [/^lactate \(repeat\)/,"Lactate (repeat)"],[/^lactate dehydrogenase/,"LDH"],[/^lactate$/,"Lactate"],
  [/^(poc )?ph( [av])?$/,"pH"],[/^(poc )?pa?co2/,"pCO₂"],[/^(poc )?pa?o2/,"pO₂"],[/^(poc )?hco3/,"HCO₃"],[/base excess/,"BE"],[/^(poc )?tco2/,"tCO₂"],[/o2 saturation/,"O₂ sat"],
  [/troponin/,"Troponin"],[/probnp|bnp nt pro/,"NT-proBNP"],[/^specific gravity/,"SG"],[/^(leukocyte esterase|leukocytes$)/,"LE"],[/^urobilinogen/,"Urobilinogen"],[/^sars cov 2/,"SARS-CoV-2"],[/^(c reactive protein|crp$)/,"CRP"],[/^rbc morphology/,"RBC morphology"],[/^tsh\b/,"TSH"],[/^ldh\b/,"LDH"],[/^esr\b/,"ESR"],[/^ck\b(?! mb)/,"CK"],[/^ph\b/,"pH"],[/^free thyroxine/,"Free T4"],[/^hct est/,"Hct (est)"],[/^(poc )?hgb calc/,"Hgb (calc)"],[/^hcg\b/,"hCG"],[/^b?hcg /,"hCG"],[/^creatine kinase ck/,"CK"],[/^procalcitonin/,"Procalcitonin"]];
-const RLBL={cbc:"CBC",bmp:"BMP",vbg:"Blood gas",lactate:"Lactate",lft:"LFT",coag:"Coag",troponin:"Troponin",bnp:"BNP",ua:"UA",uds:"Tox",cultures:"Cultures",otherlab:"Other",cxr:"CXR",ecg:"ECG",pocus:"POCUS",aorta:"Aorta US",ctpa:"CTPA",srcimg:"Imaging"};
+const RLBL={cbc:"CBC",bmp:"BMP",vbg:"Blood gas",lactate:"Lactate",lft:"LFT",coag:"Coag",ddimer:"D-dimer",troponin:"Troponin",bnp:"BNP",ua:"UA",uds:"Tox",cultures:"Cultures",otherlab:"Other",cxr:"CXR",ecg:"ECG",pocus:"POCUS",aorta:"Aorta US",ctpa:"CTPA",srcimg:"Imaging"};
 const TXTK=new Set(["cultures","cxr","pocus","srcimg","ecg","aorta","ctpa"]);
 /* one-pass audit 2026-12-18: raw analyser readings stored under code names only (UTX1-7, STX1-6, HPE1-7 at BIDMC; the
    interpreted screen results are listed beside them) and the differential method ("Diff type: AUTO") are not results */
